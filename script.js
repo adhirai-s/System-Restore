@@ -1,0 +1,3060 @@
+// =========================================
+// 1. Canvas & DOM Setup
+// =========================================
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+const startScreen = document.getElementById("startScreen");
+const mainMenuView = document.getElementById("mainMenuView");
+const instructionsView = document.getElementById("instructionsView");
+const startButton = document.getElementById("startButton");
+const instructionsButton = document.getElementById("instructionsButton");
+const instructionsBackBtn = document.getElementById("instructionsBackBtn");
+const selectLevel1Btn = document.getElementById("selectLevel1Btn");
+const selectLevel2Btn = document.getElementById("selectLevel2Btn");
+const level2Badge = document.getElementById("level2Badge");
+const level2Meta = document.getElementById("level2Meta");
+
+const menuHighScore = document.getElementById("menuHighScore");
+const menuStepsCompleted = document.getElementById("menuStepsCompleted");
+const menuAccuracy = document.getElementById("menuAccuracy");
+const resetStatsButton = document.getElementById("resetStatsButton");
+const resetConfirmBox = document.getElementById("resetConfirmBox");
+const confirmResetBtn = document.getElementById("confirmResetBtn");
+const cancelResetBtn = document.getElementById("cancelResetBtn");
+
+const muteButton = document.getElementById("muteButton");
+const musicButton = document.getElementById("musicButton");
+const pauseButton = document.getElementById("pauseButton");
+const restartButton = document.getElementById("restartButton");
+const mainMenuButton = document.getElementById("mainMenuButton");
+
+const statusLed = document.getElementById("statusLed");
+const hudLevel = document.getElementById("hudLevel");
+const hudScore = document.getElementById("hudScore");
+const hudTimer = document.getElementById("hudTimer");
+const hudProgress = document.getElementById("hudProgress");
+const systemStatus = document.getElementById("systemStatus");
+const footerHint = document.getElementById("footerHint");
+
+const CANVAS_WIDTH = canvas.width;
+const CANVAS_HEIGHT = canvas.height;
+
+// =========================================
+// 2. Level Configurations & Constants
+// =========================================
+const TOTAL_LEVELS = 2;
+
+const LEVEL_CONFIGS = {
+  1: {
+    title: "LEVEL 1: SYSTEM RECOVERY",
+    badge: "REPAIR TUTORIAL",
+    timeLimit: 60,
+    pointsCorrect: 100,
+    pointsWrong: 0,
+    steps: [
+      "Scan System",
+      "Identify Errors",
+      "Select Restore Point",
+      "Restart System"
+    ],
+    shortTags: ["SCAN", "ERRORS", "RESTORE", "REBOOT"],
+    errors: [
+      { code: "ERR-101", text: "Unscanned disk sectors" },
+      { code: "ERR-204", text: "Corrupt boot registry" },
+      { code: "ERR-309", text: "No restore point set" },
+      { code: "ERR-412", text: "Core reboot required" }
+    ]
+  },
+  2: {
+    title: "LEVEL 2 – ADVANCED SYSTEM RECOVERY",
+    badge: "CYBER CHALLENGE",
+    timeLimit: 90,
+    pointsCorrect: 150,
+    pointsWrong: 50,
+    hazardPenalty: 25,
+    steps: [
+      "Scan System",
+      "Identify Errors",
+      "Select Restore Point",
+      "Verify System Files",
+      "Restart System"
+    ],
+    shortTags: ["SCAN", "ERRORS", "RESTORE", "VERIFY", "REBOOT"],
+    errors: [
+      { code: "ERR-501", text: "Deep sector scan needed" },
+      { code: "ERR-508", text: "Kernel malware detected" },
+      { code: "ERR-514", text: "Backup image unmounted" },
+      { code: "ERR-522", text: "File checksum mismatch" },
+      { code: "ERR-530", text: "Reboot needs clearance" }
+    ]
+  }
+};
+
+const ENCOURAGING_MESSAGES = {
+  "Scan System": "Great start! System scan complete — keep going!",
+  "Identify Errors": "Nice work! Corrupted errors isolated!",
+  "Select Restore Point": "Awesome job! Restore point locked in!",
+  "Verify System Files": "Excellent! System files verified — almost done!",
+  "Restart System": "Brilliant! Core rebooted and system restored!"
+};
+
+// Level 2 arena bounds & 5 node positions surrounding the central computer monitor
+const LEVEL2_ARENA = { x: 294, y: 66, w: 642, h: 390 };
+const LEVEL2_NODE_SLOTS = [
+  { x: 310, y: 98, w: 204, h: 48 },
+  { x: 710, y: 98, w: 204, h: 48 },
+  { x: 710, y: 236, w: 204, h: 48 },
+  { x: 310, y: 394, w: 204, h: 48 },
+  { x: 710, y: 394, w: 204, h: 48 }
+];
+
+// Clickable modal button regions
+const modalSingleRect = { id: "modal-single", x: 385, y: 342, w: 190, h: 46 };
+const modalLeftRect = { id: "modal-left", x: 278, y: 386, w: 185, h: 42 };
+const modalRightRect = { id: "modal-right", x: 497, y: 386, w: 185, h: 42 };
+const modalTriLeftRect = { id: "modal-tri-left", x: 222, y: 386, w: 152, h: 42 };
+const modalTriMidRect = { id: "modal-tri-mid", x: 388, y: 386, w: 184, h: 42 };
+const modalTriRightRect = { id: "modal-tri-right", x: 586, y: 386, w: 152, h: 42 };
+
+// =========================================
+// 2B. High Score & Statistics Persistence
+// =========================================
+const STATS_STORAGE_KEY = "systemRestoreStats_v1";
+
+function getDefaultStats() {
+  return {
+    highScore: 0,
+    totalStepsCompleted: 0,
+    totalCorrectSelections: 0,
+    totalIncorrectSelections: 0,
+    bestLevel1Time: null,
+    bestLevel2Time: null
+  };
+}
+
+function sanitizeNonNegativeInt(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : 0;
+}
+
+function sanitizeOptionalTime(value) {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Number(value.toFixed(1))
+    : null;
+}
+
+function loadStats() {
+  const defaults = getDefaultStats();
+  try {
+    const rawText = window.localStorage.getItem(STATS_STORAGE_KEY);
+    if (!rawText) return defaults;
+
+    const parsed = JSON.parse(rawText);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return defaults;
+    }
+
+    return {
+      highScore: sanitizeNonNegativeInt(parsed.highScore),
+      totalStepsCompleted: sanitizeNonNegativeInt(parsed.totalStepsCompleted),
+      totalCorrectSelections: sanitizeNonNegativeInt(parsed.totalCorrectSelections),
+      totalIncorrectSelections: sanitizeNonNegativeInt(parsed.totalIncorrectSelections),
+      bestLevel1Time: sanitizeOptionalTime(parsed.bestLevel1Time),
+      bestLevel2Time: sanitizeOptionalTime(parsed.bestLevel2Time)
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveStats() {
+  try {
+    window.localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+  } catch {
+    // Ignore storage errors (e.g. disabled storage or private browsing)
+  }
+}
+
+function formatDuration(seconds) {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds)) {
+    return "--";
+  }
+  return `${seconds.toFixed(1)}s`;
+}
+
+// =========================================
+// 3. Game State & Visual Effect Variables
+// =========================================
+// Game states: "start" | "playing" | "paused" | "restarting" | "completed" | "win" | "gameover"
+let gameState = "start";
+let currentLevel = 1;
+let level2Unlocked = false;
+
+let animationTime = 0;
+let lastFrameTime = null;
+
+let score = 0;
+let timeLeft = 60;
+let currentStepIndex = 0;
+let displayedSteps = [];
+let stats = loadStats();
+let runStats = {
+  stepsCompleted: 0,
+  correctSelections: 0,
+  incorrectSelections: 0,
+  level1TimeTaken: null,
+  level2TimeTaken: null,
+  isNewHighScore: false
+};
+let feedbackMessage = "";
+let feedbackType = "info"; // "info" | "success" | "error"
+let wrongFlashStep = null;
+let wrongFlashTimer = 0;
+let hoveredButtonId = null;
+
+// Visual feedback effects
+let monitorPulseTimer = 0;
+let monitorShakeTimer = 0;
+let activeMonitorAnim = ""; // "" | "scan" | "errors" | "restore" | "verify" | "restart"
+let activeMonitorAnimTimer = 0;
+let activeMonitorAnimDuration = 1.6;
+let displayProgressRatio = 0;
+let progressShimmerTimer = 0;
+let levelTransitionTimer = 0;
+let levelTransitionDuration = 0.9;
+let levelTransitionTitle = "";
+let endOverlayFade = 0;
+let lastCompletedStepName = "";
+let clickRipples = [];
+let floatingPopups = [];
+
+// Player indicator & Level 2 hazard state
+let hazards = [];
+let mousePos = { x: -100, y: -100, insideCanvas: false };
+let player = { x: 478, y: 250, radius: 11, speed: 290 };
+let keysPressed = {};
+let hazardInvulnTimer = 0;
+let hazardWarningTimer = 0;
+let arenaFlashTimer = 0;
+
+// =========================================
+// 3B. Cyber-Tech Sound Engine (Web Audio API)
+// =========================================
+const CYBER_BASS_NOTES = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
+const CYBER_ARP_NOTES = [440, 523.25, 659.25, 523.25, 440, 587.33, 659.25, 783.99];
+
+let audioCtx = null;
+let masterGainNode = null;
+let sfxGainNode = null;
+let musicGainNode = null;
+let musicFilterNode = null;
+let hasGameStarted = false;
+let isAllMuted = false;
+let isMusicMuted = false;
+let musicIntervalId = null;
+let musicStepIndex = 0;
+let activeSfxOscillators = [];
+let lastSfxTimeMs = 0;
+
+function initAudio() {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
+
+      // Compressor prevents clipping or excessive loudness when sounds play
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-18, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(12, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+
+      masterGainNode = audioCtx.createGain();
+      masterGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.85, audioCtx.currentTime);
+
+      sfxGainNode = audioCtx.createGain();
+      sfxGainNode.gain.setValueAtTime(0.24, audioCtx.currentTime);
+
+      // Soft low-pass filter keeps background cyber-tech music gentle and warm
+      musicFilterNode = audioCtx.createBiquadFilter();
+      musicFilterNode.type = "lowpass";
+      musicFilterNode.frequency.setValueAtTime(780, audioCtx.currentTime);
+
+      musicGainNode = audioCtx.createGain();
+      // Music stays muted until the player starts the game
+      const musicLevel = hasGameStarted && !isMusicMuted && !isAllMuted ? 0.055 : 0;
+      musicGainNode.gain.setValueAtTime(musicLevel, audioCtx.currentTime);
+
+      sfxGainNode.connect(compressor);
+      musicFilterNode.connect(musicGainNode);
+      musicGainNode.connect(compressor);
+      compressor.connect(masterGainNode);
+      masterGainNode.connect(audioCtx.destination);
+    }
+
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  } catch {
+    audioCtx = null;
+  }
+}
+
+function stopActiveSfx() {
+  if (!audioCtx) return;
+
+  const now = audioCtx.currentTime;
+  activeSfxOscillators.forEach(({ osc, gain }) => {
+    try {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      osc.stop(now + 0.03);
+    } catch {
+      // Oscillator already stopped
+    }
+  });
+  activeSfxOscillators = [];
+}
+
+function playTone(
+  freq,
+  duration,
+  type = "sine",
+  volume = 0.22,
+  delay = 0,
+  targetNode = sfxGainNode,
+  isSfx = true
+) {
+  if (!hasGameStarted || isAllMuted || !audioCtx || !targetNode) return;
+
+  try {
+    const startTime = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const noteGain = audioCtx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, startTime);
+
+    noteGain.gain.setValueAtTime(0.0001, startTime);
+    noteGain.gain.exponentialRampToValueAtTime(Math.max(0.001, volume), startTime + 0.015);
+    noteGain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+
+    osc.connect(noteGain);
+    noteGain.connect(targetNode);
+
+    osc.start(startTime);
+    osc.stop(startTime + duration + 0.02);
+
+    if (isSfx) {
+      const entry = { osc, gain: noteGain };
+      activeSfxOscillators.push(entry);
+      osc.onended = () => {
+        activeSfxOscillators = activeSfxOscillators.filter((item) => item !== entry);
+      };
+    }
+  } catch {
+    // Ignore transient audio playback errors so gameplay is never blocked
+  }
+}
+
+function canTriggerSfx(cooldownMs = 70) {
+  if (!hasGameStarted || isAllMuted) return false;
+  const nowMs = performance.now();
+  if (nowMs - lastSfxTimeMs < cooldownMs) return false;
+  lastSfxTimeMs = nowMs;
+  stopActiveSfx();
+  return true;
+}
+
+function playCorrectSound() {
+  if (!canTriggerSfx(60)) return;
+  playTone(523.25, 0.1, "triangle", 0.3, 0);
+  playTone(783.99, 0.16, "sine", 0.34, 0.08);
+}
+
+function playStepCompleteSound() {
+  if (!canTriggerSfx(120)) return;
+  playTone(880, 0.09, "sine", 0.2, 0);
+  playTone(1046.5, 0.14, "sine", 0.22, 0.07);
+}
+
+function playIncorrectSound() {
+  if (!canTriggerSfx(90)) return;
+  playTone(210, 0.12, "sawtooth", 0.24, 0);
+  playTone(145, 0.2, "sawtooth", 0.28, 0.09);
+}
+
+function playHazardSound() {
+  if (!canTriggerSfx(120)) return;
+  playTone(290, 0.09, "square", 0.22, 0);
+  playTone(125, 0.17, "sawtooth", 0.25, 0.07);
+}
+
+function playLevelCompleteSound(isFinalWin = false) {
+  if (!canTriggerSfx(50)) return;
+  playTone(523.25, 0.13, "triangle", 0.3, 0);
+  playTone(659.25, 0.13, "triangle", 0.3, 0.1);
+  playTone(783.99, 0.15, "triangle", 0.32, 0.2);
+  playTone(1046.5, 0.28, "sine", 0.36, 0.3);
+
+  if (isFinalWin) {
+    playTone(1318.51, 0.38, "sine", 0.32, 0.44);
+  }
+}
+
+function playGameOverSound() {
+  if (!canTriggerSfx(50)) return;
+  playTone(392.0, 0.15, "triangle", 0.28, 0);
+  playTone(311.13, 0.15, "triangle", 0.26, 0.14);
+  playTone(246.94, 0.18, "sawtooth", 0.22, 0.28);
+  playTone(146.83, 0.36, "sawtooth", 0.24, 0.44);
+}
+
+function startMusicLoop() {
+  if (!hasGameStarted || isAllMuted || isMusicMuted || gameState !== "playing") return;
+  if (!audioCtx || !musicFilterNode || !musicGainNode || musicIntervalId !== null) return;
+
+  musicGainNode.gain.setValueAtTime(0.055, audioCtx.currentTime);
+
+  musicIntervalId = window.setInterval(() => {
+    if (!hasGameStarted || isAllMuted || isMusicMuted || gameState !== "playing") return;
+
+    const bassFreq = CYBER_BASS_NOTES[musicStepIndex % CYBER_BASS_NOTES.length];
+    const arpFreq = CYBER_ARP_NOTES[musicStepIndex % CYBER_ARP_NOTES.length];
+
+    playTone(bassFreq, 0.28, "triangle", 0.38, 0, musicFilterNode, false);
+    if (musicStepIndex % 2 === 0) {
+      playTone(arpFreq, 0.22, "sine", 0.18, 0.05, musicFilterNode, false);
+    }
+
+    musicStepIndex += 1;
+  }, 340);
+}
+
+function stopMusicLoop() {
+  if (musicIntervalId !== null) {
+    clearInterval(musicIntervalId);
+    musicIntervalId = null;
+  }
+  if (audioCtx && musicGainNode) {
+    musicGainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+  }
+}
+
+function syncAudioControls() {
+  muteButton.textContent = isAllMuted ? "Unmute" : "Mute";
+  muteButton.setAttribute("aria-pressed", String(isAllMuted));
+  muteButton.classList.toggle("hud-btn--muted", isAllMuted);
+
+  const musicActive = !isMusicMuted && !isAllMuted;
+  musicButton.textContent = isMusicMuted ? "Music: Off" : "Music: On";
+  musicButton.setAttribute("aria-pressed", String(musicActive));
+  musicButton.classList.toggle("hud-btn--muted", !musicActive);
+}
+
+function toggleMute() {
+  isAllMuted = !isAllMuted;
+
+  if (audioCtx && masterGainNode) {
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    masterGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.85, audioCtx.currentTime);
+    if (isAllMuted) {
+      stopActiveSfx();
+      stopMusicLoop();
+    } else if (hasGameStarted && gameState === "playing" && !isMusicMuted) {
+      startMusicLoop();
+    }
+  }
+
+  syncAudioControls();
+}
+
+function toggleMusic() {
+  isMusicMuted = !isMusicMuted;
+
+  if (audioCtx && musicGainNode) {
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+    if (isMusicMuted || isAllMuted) {
+      stopMusicLoop();
+    } else if (hasGameStarted && gameState === "playing") {
+      startMusicLoop();
+    }
+  }
+
+  syncAudioControls();
+}
+
+// =========================================
+// 4. Computer System Background Data
+// =========================================
+const circuitPaths = [
+  { points: [[20, 75], [140, 75], [185, 115], [305, 115]], pulseOffset: 0.0 },
+  { points: [[20, 465], [150, 465], [195, 420], [320, 420]], pulseOffset: 0.35 },
+  { points: [[940, 85], [810, 85], [760, 130], [645, 130]], pulseOffset: 0.2 },
+  { points: [[940, 455], [810, 455], [760, 410], [645, 410]], pulseOffset: 0.65 },
+  { points: [[150, 12], [150, 170], [85, 235], [85, 340]], pulseOffset: 0.5 },
+  { points: [[810, 12], [810, 170], [875, 235], [875, 340]], pulseOffset: 0.8 },
+  { points: [[280, 260], [340, 260]], pulseOffset: 0.12 },
+  { points: [[615, 260], [685, 260]], pulseOffset: 0.72 }
+];
+
+const dataParticles = Array.from({ length: 28 }, (_, index) => ({
+  x: (index * 97) % CANVAS_WIDTH,
+  y: (index * 61) % CANVAS_HEIGHT,
+  radius: (index % 3) + 1.2,
+  speedY: 0.25 + (index % 4) * 0.12,
+  alpha: 0.22 + (index % 5) * 0.08
+}));
+
+// =========================================
+// 5. HUD Sync & Level Setup Logic
+// =========================================
+function syncHud() {
+  const config = LEVEL_CONFIGS[currentLevel];
+  const isStart = gameState === "start";
+  const isActiveRun = gameState === "playing" || gameState === "paused";
+  const displaySeconds = Math.ceil(timeLeft);
+
+  hudLevel.textContent = isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`;
+  hudScore.textContent = `SCORE: ${score}`;
+  hudTimer.textContent = isStart ? "TIME: --" : `TIME: ${displaySeconds}s`;
+  hudProgress.textContent = isStart
+    ? "PROGRESS: 0/0"
+    : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
+
+  hudTimer.classList.toggle(
+    "hud-pill--warning",
+    isActiveRun && displaySeconds <= 15
+  );
+
+  pauseButton.disabled = !isActiveRun;
+  pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
+  restartButton.disabled = isStart;
+  mainMenuButton.disabled = isStart;
+
+  statusLed.classList.remove("paused", "danger", "success");
+  if (gameState === "paused") {
+    statusLed.classList.add("paused");
+  } else if (gameState === "gameover") {
+    statusLed.classList.add("danger");
+  } else if (gameState === "completed" || gameState === "win") {
+    statusLed.classList.add("success");
+  }
+}
+
+function createShuffledSteps(correctSequence) {
+  const steps = [...correctSequence];
+
+  for (let i = steps.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [steps[i], steps[j]] = [steps[j], steps[i]];
+  }
+
+  const isAlreadyOrdered = steps.every((step, i) => step === correctSequence[i]);
+  if (isAlreadyOrdered) {
+    [steps[0], steps[1]] = [steps[1], steps[0]];
+  }
+
+  return steps;
+}
+
+function createLevel2Hazards() {
+  return [
+    {
+      x: 360,
+      y: 157,
+      vx: 185,
+      vy: 0,
+      minX: 318,
+      maxX: 912,
+      minY: 157,
+      maxY: 157,
+      radius: 12
+    },
+    {
+      x: 890,
+      y: 374,
+      vx: -195,
+      vy: 0,
+      minX: 318,
+      maxX: 912,
+      minY: 374,
+      maxY: 374,
+      radius: 12
+    },
+    {
+      x: 654,
+      y: 112,
+      vx: 0,
+      vy: 150,
+      minX: 654,
+      maxX: 654,
+      minY: 102,
+      maxY: 438,
+      radius: 12
+    },
+    {
+      x: 326,
+      y: 365,
+      vx: 0,
+      vy: -130,
+      minX: 326,
+      maxX: 326,
+      minY: 164,
+      maxY: 374,
+      radius: 11
+    },
+    {
+      x: 790,
+      y: 200,
+      vx: 130,
+      vy: 115,
+      minX: 620,
+      maxX: 914,
+      minY: 158,
+      maxY: 376,
+      radius: 11
+    }
+  ];
+}
+
+function spawnClickRipple(x, y, color = "#00d4ff") {
+  clickRipples.push({ x, y, radius: 6, alpha: 0.9, color });
+}
+
+function spawnPopup(x, y, text, color) {
+  floatingPopups.push({ x, y, text, color, alpha: 1.0, vy: -34 });
+}
+
+function startLevel(levelNumber, keepScore = false) {
+  if (levelNumber === 2 && !level2Unlocked) {
+    return;
+  }
+
+  const config = LEVEL_CONFIGS[levelNumber];
+  currentLevel = levelNumber;
+  gameState = "playing";
+
+  if (!keepScore) {
+    score = 0;
+  }
+
+  timeLeft = config.timeLimit;
+  currentStepIndex = 0;
+  displayedSteps = createShuffledSteps(config.steps);
+  wrongFlashStep = null;
+  wrongFlashTimer = 0;
+  hoveredButtonId = null;
+  monitorPulseTimer = 0;
+  monitorShakeTimer = 0;
+  activeMonitorAnim = "";
+  activeMonitorAnimTimer = 0;
+  displayProgressRatio = 0;
+  progressShimmerTimer = 0;
+  lastCompletedStepName = "";
+  clickRipples = [];
+  floatingPopups = [];
+  keysPressed = {};
+  hazardInvulnTimer = levelNumber === 2 ? 1.35 : 1.0;
+  hazardWarningTimer = 0;
+  arenaFlashTimer = 0;
+  lastFrameTime = null;
+
+  levelTransitionDuration = levelNumber === 2 ? 0.95 : 0.55;
+  levelTransitionTimer = levelTransitionDuration;
+  endOverlayFade = 0;
+  levelTransitionTitle =
+    levelNumber === 2
+      ? "LEVEL 2 // ADVANCED SYSTEM RECOVERY"
+      : "LEVEL 1 // SYSTEM RECOVERY";
+
+  if (levelNumber === 2) {
+    player.x = 332;
+    player.y = 260;
+    hazards = createLevel2Hazards();
+    feedbackMessage = "Move with WASD/Arrows or Mouse! Dodge hazards & activate checkpoints.";
+    systemStatus.textContent = "STATUS: LEVEL 2 // CYBER CHALLENGE";
+    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+  } else {
+    player.x = 636;
+    player.y = 250;
+    hazards = [];
+    feedbackMessage = "Repair Tutorial: Click or move to the 4 recovery steps in order.";
+    systemStatus.textContent = "STATUS: LEVEL 1 // REPAIR TUTORIAL";
+    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+  }
+
+  feedbackType = "info";
+  syncHud();
+  refreshCursorHover();
+  startMusicLoop();
+}
+
+function resetRunStats() {
+  runStats = {
+    stepsCompleted: 0,
+    correctSelections: 0,
+    incorrectSelections: 0,
+    level1TimeTaken: null,
+    level2TimeTaken: null,
+    isNewHighScore: false
+  };
+}
+
+function syncStatsMenuDisplay() {
+  menuHighScore.textContent = String(stats.highScore);
+  menuStepsCompleted.textContent = String(stats.totalStepsCompleted);
+  menuAccuracy.textContent = `${stats.totalCorrectSelections} / ${stats.totalIncorrectSelections}`;
+}
+
+function showResetConfirmation() {
+  resetConfirmBox.classList.remove("hidden");
+}
+
+function hideResetConfirmation() {
+  resetConfirmBox.classList.add("hidden");
+}
+
+function confirmResetStatistics() {
+  stats = getDefaultStats();
+  resetRunStats();
+  saveStats();
+  syncStatsMenuDisplay();
+  hideResetConfirmation();
+  footerHint.textContent = "STATISTICS RESET TO ZERO";
+}
+
+function syncLevelSelectCards() {
+  selectLevel2Btn.disabled = !level2Unlocked;
+  selectLevel2Btn.classList.toggle("level-card--locked", !level2Unlocked);
+
+  if (level2Unlocked) {
+    level2Badge.textContent = "UNLOCKED";
+    level2Badge.classList.remove("level-badge--locked");
+    level2Badge.classList.add("level-badge--unlocked");
+    level2Meta.textContent = "5 Steps • 90s • Moving Hazards";
+  } else {
+    level2Badge.textContent = "LOCKED";
+    level2Badge.classList.remove("level-badge--unlocked");
+    level2Badge.classList.add("level-badge--locked");
+    level2Meta.textContent = "Complete Level 1 to unlock";
+  }
+}
+
+function showMainMenuView() {
+  mainMenuView.classList.remove("hidden");
+  mainMenuView.removeAttribute("aria-hidden");
+  instructionsView.classList.add("hidden");
+  instructionsView.setAttribute("aria-hidden", "true");
+  hideResetConfirmation();
+  syncStatsMenuDisplay();
+  syncLevelSelectCards();
+}
+
+function showInstructionsView() {
+  mainMenuView.classList.add("hidden");
+  mainMenuView.setAttribute("aria-hidden", "true");
+  instructionsView.classList.remove("hidden");
+  instructionsView.setAttribute("aria-hidden", "false");
+}
+
+function launchFromMenu(levelNumber) {
+  if (levelNumber === 2 && !level2Unlocked) return;
+
+  hasGameStarted = true;
+  hideResetConfirmation();
+  startScreen.classList.add("hidden");
+  startScreen.style.display = "none";
+  startScreen.setAttribute("aria-hidden", "true");
+
+  initAudio();
+  resetRunStats();
+  startLevel(levelNumber, false);
+}
+
+function restartFullGame() {
+  level2Unlocked = false;
+  syncLevelSelectCards();
+  resetRunStats();
+  startLevel(1, false);
+}
+
+function startGame() {
+  launchFromMenu(1);
+}
+
+function returnToMainMenu() {
+  stopMusicLoop();
+  stopActiveSfx();
+
+  gameState = "start";
+  currentLevel = 1;
+  currentStepIndex = 0;
+  keysPressed = {};
+  hoveredButtonId = null;
+  activeMonitorAnim = "";
+  activeMonitorAnimTimer = 0;
+  levelTransitionTimer = 0;
+  hazards = [];
+
+  startScreen.classList.remove("hidden");
+  startScreen.style.display = "flex";
+  startScreen.setAttribute("aria-hidden", "false");
+  showMainMenuView();
+
+  systemStatus.textContent = "STATUS: STANDBY";
+  footerHint.textContent = "CLICK START GAME OR SELECT A LEVEL";
+  syncHud();
+  refreshCursorHover();
+}
+
+function togglePause() {
+  if (gameState === "playing") {
+    gameState = "paused";
+    hoveredButtonId = null;
+    stopMusicLoop();
+    systemStatus.textContent = `STATUS: LEVEL ${currentLevel} PAUSED`;
+    footerHint.textContent = "GAME PAUSED - CLICK RESUME OR PRESS P TO CONTINUE";
+    syncHud();
+    refreshCursorHover();
+  } else if (gameState === "paused") {
+    gameState = "playing";
+    lastFrameTime = null;
+    hoveredButtonId = null;
+    systemStatus.textContent =
+      currentLevel === 2
+        ? "STATUS: LEVEL 2 // CYBER CHALLENGE"
+        : "STATUS: LEVEL 1 // REPAIR TUTORIAL";
+    footerHint.textContent =
+      currentLevel === 2
+        ? "DODGE MOVING HAZARDS & CLICK STEPS IN ORDER (P TO PAUSE)"
+        : "FOLLOW THE REPAIR GUIDE & CLICK STEPS IN ORDER (P TO PAUSE)";
+    syncHud();
+    refreshCursorHover();
+    startMusicLoop();
+  }
+}
+
+function getStepButtonRects() {
+  if (currentLevel === 1) {
+    return displayedSteps.map((label, index) => ({
+      id: `step-${index}`,
+      label,
+      x: 682,
+      y: 122 + index * 76,
+      w: 240,
+      h: 62
+    }));
+  }
+
+  return displayedSteps.map((label, index) => ({
+    id: `step-${index}`,
+    label,
+    ...LEVEL2_NODE_SLOTS[index]
+  }));
+}
+
+function triggerStepAnimation(stepName) {
+  const animMap = {
+    "Scan System": { type: "scan", duration: 1.6 },
+    "Identify Errors": { type: "errors", duration: 1.8 },
+    "Select Restore Point": { type: "restore", duration: 1.8 },
+    "Verify System Files": { type: "verify", duration: 1.6 },
+    "Restart System": { type: "restart", duration: 1.65 }
+  };
+
+  const entry = animMap[stepName];
+  if (!entry) return;
+
+  activeMonitorAnim = entry.type;
+  activeMonitorAnimDuration = entry.duration;
+  activeMonitorAnimTimer = entry.duration;
+}
+
+function finishLevelAfterRestart() {
+  stopMusicLoop();
+  hoveredButtonId = null;
+  endOverlayFade = 0;
+
+  const elapsed = Number(
+    Math.max(0, LEVEL_CONFIGS[currentLevel].timeLimit - timeLeft).toFixed(1)
+  );
+
+  if (score > stats.highScore) {
+    stats.highScore = score;
+    runStats.isNewHighScore = true;
+  }
+
+  if (currentLevel === 1) {
+    runStats.level1TimeTaken = elapsed;
+    if (stats.bestLevel1Time === null || elapsed < stats.bestLevel1Time) {
+      stats.bestLevel1Time = elapsed;
+    }
+
+    gameState = "completed";
+    level2Unlocked = true;
+    saveStats();
+    syncLevelSelectCards();
+    syncStatsMenuDisplay();
+    playLevelCompleteSound(false);
+    feedbackMessage = "SYSTEM RESTORED! Level 1 complete — Level 2 is now unlocked!";
+    systemStatus.textContent = "STATUS: LEVEL 1 COMPLETED";
+    footerHint.textContent = "CLICK START LEVEL 2 TO CONTINUE";
+  } else {
+    runStats.level2TimeTaken = elapsed;
+    if (stats.bestLevel2Time === null || elapsed < stats.bestLevel2Time) {
+      stats.bestLevel2Time = elapsed;
+    }
+
+    gameState = "win";
+    saveStats();
+    syncStatsMenuDisplay();
+    playLevelCompleteSound(true);
+    feedbackMessage = `SYSTEM RESTORED! Both recovery levels completed! Final Score: ${score}`;
+    systemStatus.textContent = "STATUS: ALL SYSTEMS RESTORED (WIN)";
+    footerHint.textContent = "YOU WIN! CLICK PLAY AGAIN OR MAIN MENU";
+  }
+
+  feedbackType = "success";
+  syncHud();
+  refreshCursorHover();
+}
+
+function handleStepSelection(selectedLabel, clickedBtn) {
+  if (gameState !== "playing") return;
+
+  const config = LEVEL_CONFIGS[currentLevel];
+  const completedSteps = config.steps.slice(0, currentStepIndex);
+
+  if (completedSteps.includes(selectedLabel)) {
+    return;
+  }
+
+  const expectedLabel = config.steps[currentStepIndex];
+  const btnCenterX = clickedBtn.x + clickedBtn.w / 2;
+  const btnCenterY = clickedBtn.y + clickedBtn.h / 2;
+
+  if (selectedLabel === expectedLabel) {
+    score += config.pointsCorrect;
+    currentStepIndex += 1;
+    runStats.stepsCompleted += 1;
+    runStats.correctSelections += 1;
+    stats.totalStepsCompleted += 1;
+    stats.totalCorrectSelections += 1;
+
+    if (score > stats.highScore) {
+      stats.highScore = score;
+      runStats.isNewHighScore = true;
+    }
+    saveStats();
+    syncStatsMenuDisplay();
+
+    wrongFlashStep = null;
+    monitorPulseTimer = 0.7;
+    progressShimmerTimer = 0.65;
+    lastCompletedStepName = selectedLabel;
+    triggerStepAnimation(selectedLabel);
+
+    spawnClickRipple(btnCenterX, btnCenterY, "#22c55e");
+    spawnPopup(btnCenterX, clickedBtn.y + 8, `+${config.pointsCorrect} PTS`, "#4ade80");
+    // Also spawn a confirmation pulse right on the central monitor
+    spawnClickRipple(478, 250, "#00d4ff");
+
+    const encouragement = ENCOURAGING_MESSAGES[selectedLabel] || "Great job!";
+    feedbackMessage = `${encouragement} (+${config.pointsCorrect} pts)`;
+    feedbackType = "success";
+
+    if (currentStepIndex === config.steps.length) {
+      // Run the visible System Restart animation before opening the completion modal
+      gameState = "restarting";
+      hoveredButtonId = null;
+      stopMusicLoop();
+      playCorrectSound();
+      feedbackMessage = "Restarting system core... Restoring system!";
+      systemStatus.textContent = "STATUS: RESTARTING SYSTEM...";
+      footerHint.textContent = "SYSTEM REBOOT IN PROGRESS...";
+    } else {
+      playCorrectSound();
+    }
+  } else {
+    playIncorrectSound();
+    runStats.incorrectSelections += 1;
+    stats.totalIncorrectSelections += 1;
+    saveStats();
+    syncStatsMenuDisplay();
+
+    monitorShakeTimer = 0.35;
+    spawnClickRipple(btnCenterX, btnCenterY, "#ff4d6d");
+
+    if (config.pointsWrong > 0) {
+      score = Math.max(0, score - config.pointsWrong);
+      spawnPopup(btnCenterX, clickedBtn.y + 8, `-${config.pointsWrong} PTS`, "#ff4d6d");
+      feedbackMessage = `Incorrect step! "${selectedLabel}" is out of order (-${config.pointsWrong} pts).`;
+    } else {
+      spawnPopup(btnCenterX, clickedBtn.y + 8, "WRONG ORDER", "#ff4d6d");
+      feedbackMessage = `Not quite! "${selectedLabel}" cannot run yet — check the tutorial guide.`;
+    }
+
+    wrongFlashStep = selectedLabel;
+    wrongFlashTimer = 0.45;
+    feedbackType = "error";
+  }
+
+  syncHud();
+  refreshCursorHover();
+}
+
+function handleHazardHit() {
+  const penalty = LEVEL_CONFIGS[2].hazardPenalty;
+  score = Math.max(0, score - penalty);
+  hazardInvulnTimer = 1.0;
+  hazardWarningTimer = 1.3;
+  arenaFlashTimer = 0.45;
+  monitorShakeTimer = 0.35;
+  playHazardSound();
+  spawnClickRipple(player.x, player.y, "#ff4d6d");
+  spawnPopup(player.x, player.y - 16, `-${penalty} PTS`, "#ff4d6d");
+  feedbackMessage = `WARNING: Cyber hazard collision! Avoid the red drones! (-${penalty} pts)`;
+  feedbackType = "error";
+  syncHud();
+}
+
+function updateHazards(deltaTime) {
+  hazards.forEach((hazard) => {
+    hazard.x += hazard.vx * deltaTime;
+    hazard.y += hazard.vy * deltaTime;
+
+    if (hazard.x <= hazard.minX) {
+      hazard.x = hazard.minX;
+      hazard.vx = Math.abs(hazard.vx);
+    } else if (hazard.x >= hazard.maxX) {
+      hazard.x = hazard.maxX;
+      hazard.vx = -Math.abs(hazard.vx);
+    }
+
+    if (hazard.y <= hazard.minY) {
+      hazard.y = hazard.minY;
+      hazard.vy = Math.abs(hazard.vy);
+    } else if (hazard.y >= hazard.maxY) {
+      hazard.y = hazard.maxY;
+      hazard.vy = -Math.abs(hazard.vy);
+    }
+  });
+}
+
+function updateEffects(deltaTime) {
+  clickRipples.forEach((ripple) => {
+    ripple.radius += 75 * deltaTime;
+    ripple.alpha -= 1.8 * deltaTime;
+  });
+  clickRipples = clickRipples.filter((r) => r.alpha > 0);
+
+  floatingPopups.forEach((popup) => {
+    popup.y += popup.vy * deltaTime;
+    popup.alpha -= 1.0 * deltaTime;
+  });
+  floatingPopups = floatingPopups.filter((p) => p.alpha > 0);
+}
+
+function getPlayerBounds() {
+  if (currentLevel === 2) {
+    return {
+      minX: LEVEL2_ARENA.x + 14,
+      maxX: LEVEL2_ARENA.x + LEVEL2_ARENA.w - 14,
+      minY: LEVEL2_ARENA.y + 34,
+      maxY: LEVEL2_ARENA.y + LEVEL2_ARENA.h - 14
+    };
+  }
+
+  return {
+    minX: 38,
+    maxX: CANVAS_WIDTH - 38,
+    minY: 74,
+    maxY: 448
+  };
+}
+
+function clampPlayerToBounds() {
+  const bounds = getPlayerBounds();
+  player.x = Math.max(bounds.minX, Math.min(bounds.maxX, player.x));
+  player.y = Math.max(bounds.minY, Math.min(bounds.maxY, player.y));
+}
+
+function updatePlayerMovement(deltaTime) {
+  let moveX = 0;
+  let moveY = 0;
+
+  if (keysPressed["arrowleft"] || keysPressed["a"]) moveX -= 1;
+  if (keysPressed["arrowright"] || keysPressed["d"]) moveX += 1;
+  if (keysPressed["arrowup"] || keysPressed["w"]) moveY -= 1;
+  if (keysPressed["arrowdown"] || keysPressed["s"]) moveY += 1;
+
+  if (moveX === 0 && moveY === 0) return;
+
+  // Normalize diagonal movement speed
+  const length = Math.hypot(moveX, moveY);
+  player.x += (moveX / length) * player.speed * deltaTime;
+  player.y += (moveY / length) * player.speed * deltaTime;
+  clampPlayerToBounds();
+  refreshCursorHover();
+}
+
+function isPlayerInLevel2Arena() {
+  return (
+    player.x >= LEVEL2_ARENA.x + 8 &&
+    player.x <= LEVEL2_ARENA.x + LEVEL2_ARENA.w - 8 &&
+    player.y >= LEVEL2_ARENA.y + 28 &&
+    player.y <= LEVEL2_ARENA.y + LEVEL2_ARENA.h - 8
+  );
+}
+
+function checkHazardCollisions() {
+  if (currentLevel !== 2 || gameState !== "playing") return;
+  if (hazardInvulnTimer > 0 || !isPlayerInLevel2Arena()) return;
+
+  for (const hazard of hazards) {
+    const distance = Math.hypot(player.x - hazard.x, player.y - hazard.y);
+    if (distance < hazard.radius + player.radius - 2) {
+      handleHazardHit();
+      break;
+    }
+  }
+}
+
+// =========================================
+// 6. Background & Circuit Drawing Functions
+// =========================================
+function drawCyberBackground() {
+  const bgGradient = ctx.createRadialGradient(
+    CANVAS_WIDTH / 2,
+    CANVAS_HEIGHT / 2,
+    40,
+    CANVAS_WIDTH / 2,
+    CANVAS_HEIGHT / 2,
+    CANVAS_WIDTH * 0.65
+  );
+  bgGradient.addColorStop(0, currentLevel === 2 && gameState !== "start" ? "#0d1b3e" : "#0a1e42");
+  bgGradient.addColorStop(0.55, "#050d20");
+  bgGradient.addColorStop(1, "#02050d");
+
+  ctx.fillStyle = bgGradient;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  const gridSize = 40;
+  ctx.strokeStyle = "rgba(0, 212, 255, 0.08)";
+  ctx.lineWidth = 1;
+
+  for (let x = 0; x <= CANVAS_WIDTH; x += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CANVAS_HEIGHT);
+    ctx.stroke();
+  }
+
+  for (let y = 0; y <= CANVAS_HEIGHT; y += gridSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(CANVAS_WIDTH, y);
+    ctx.stroke();
+  }
+}
+
+function drawCircuitBoard(time) {
+  ctx.save();
+
+  circuitPaths.forEach((path, index) => {
+    const pts = path.points;
+    const isSurging = monitorPulseTimer > 0;
+
+    ctx.strokeStyle = isSurging
+      ? "rgba(0, 212, 255, 0.58)"
+      : "rgba(0, 212, 255, 0.28)";
+    ctx.lineWidth = isSurging ? 2.4 : 1.8;
+    ctx.shadowColor = "#00d4ff";
+    ctx.shadowBlur = isSurging ? 14 : 8;
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+
+    // Circuit junction nodes
+    const start = pts[0];
+    const end = pts[pts.length - 1];
+    [start, end].forEach(([nx, ny]) => {
+      ctx.fillStyle = "#00d4ff";
+      ctx.beginPath();
+      ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Animated blue energy packet flowing along the circuit trace
+    const speed = isSurging ? 0.65 : 0.3;
+    const progress = (time * speed + path.pulseOffset + index * 0.07) % 1;
+    const pulsePos = getPointOnPath(pts, progress);
+
+    ctx.fillStyle = "#e0f7ff";
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(pulsePos.x, pulsePos.y, 3.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+function drawParticles(deltaTime) {
+  ctx.save();
+  ctx.shadowColor = "#00d4ff";
+  ctx.shadowBlur = 6;
+
+  dataParticles.forEach((particle) => {
+    particle.y -= particle.speedY * (deltaTime * 60);
+    if (particle.y < -10) {
+      particle.y = CANVAS_HEIGHT + 10;
+    }
+
+    ctx.fillStyle = `rgba(0, 212, 255, ${particle.alpha})`;
+    ctx.beginPath();
+    ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.restore();
+}
+
+// =========================================
+// 7. Shared Canvas HUD, Status Panel & Central Monitor
+// =========================================
+function addRoundedRectPath(x, y, w, h, radius) {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+function drawRoundedPanel(x, y, w, h, radius, fillColor, borderColor, glowColor) {
+  ctx.save();
+  addRoundedRectPath(x, y, w, h, radius);
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+
+  if (glowColor) {
+    ctx.shadowColor = glowColor;
+    ctx.shadowBlur = 12;
+  }
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawCanvasProgressHeader() {
+  const config = LEVEL_CONFIGS[currentLevel];
+  const totalSteps = config.steps.length;
+
+  drawRoundedPanel(
+    24,
+    12,
+    912,
+    42,
+    8,
+    "rgba(8, 18, 38, 0.9)",
+    "rgba(0, 212, 255, 0.48)",
+    "rgba(0, 212, 255, 0.24)"
+  );
+
+  ctx.save();
+  ctx.textBaseline = "middle";
+
+  // Level Title
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 14px Consolas, monospace";
+  ctx.fillText(config.title, 40, 33);
+
+  // Mode Badge (Tutorial vs Cyber Challenge)
+  const badgeColor = currentLevel === 1 ? "#38bdf8" : "#ff5c77";
+  drawRoundedPanel(376, 21, 164, 24, 12, "rgba(0, 212, 255, 0.1)", badgeColor, null);
+  ctx.textAlign = "center";
+  ctx.fillStyle = badgeColor;
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText(config.badge, 458, 33);
+
+  // Segmented Recovery Progress Bar
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#e6f4ff";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText(`PROGRESS: ${currentStepIndex} / ${totalSteps}`, 716, 33);
+
+  const barStartX = 728;
+  const barY = 25;
+  const segmentGap = 5;
+  const totalBarWidth = 192;
+  const segmentWidth = (totalBarWidth - segmentGap * (totalSteps - 1)) / totalSteps;
+
+  for (let i = 0; i < totalSteps; i++) {
+    const segX = barStartX + i * (segmentWidth + segmentGap);
+    const isFilled = i < currentStepIndex;
+
+    ctx.fillStyle = isFilled ? "#22c55e" : "rgba(0, 212, 255, 0.14)";
+    ctx.strokeStyle = isFilled ? "#4ade80" : "rgba(0, 212, 255, 0.45)";
+    ctx.lineWidth = 1.2;
+    ctx.shadowColor = isFilled ? "#22c55e" : "transparent";
+    ctx.shadowBlur = isFilled ? 8 : 0;
+
+    addRoundedRectPath(segX, barY, segmentWidth, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function drawSystemStatusPanel() {
+  const config = LEVEL_CONFIGS[currentLevel];
+  const totalSteps = config.steps.length;
+  const remainingErrors = totalSteps - currentStepIndex;
+  const isRestored = remainingErrors === 0;
+
+  drawRoundedPanel(
+    24,
+    66,
+    256,
+    390,
+    10,
+    "rgba(7, 16, 34, 0.93)",
+    "rgba(0, 212, 255, 0.38)",
+    "rgba(0, 212, 255, 0.18)"
+  );
+
+  ctx.save();
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 14px Consolas, monospace";
+  ctx.fillText("SYSTEM STATUS PANEL", 40, 90);
+
+  // 1. SYSTEM STATUS: DAMAGED / REPAIRING / RESTORED (animated status LED & glow)
+  let statusText = "SYSTEM STATUS: DAMAGED";
+  let statusColor = "#ff4d6d";
+  if (isRestored) {
+    statusText = "SYSTEM STATUS: RESTORED";
+    statusColor = "#22c55e";
+  } else if (currentStepIndex > 0) {
+    statusText = "SYSTEM STATUS: REPAIRING";
+    statusColor = "#38bdf8";
+  }
+
+  const statusGlowAlpha = 0.55 + 0.45 * Math.sin(animationTime * 4.2);
+  drawRoundedPanel(
+    38,
+    104,
+    228,
+    36,
+    6,
+    "rgba(3, 9, 22, 0.9)",
+    statusColor,
+    statusColor
+  );
+
+  // Smoothly pulsing system status indicator dot
+  ctx.fillStyle = statusColor;
+  ctx.globalAlpha = isRestored ? 1 : 0.45 + 0.55 * statusGlowAlpha;
+  ctx.beginPath();
+  ctx.arc(51, 122, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = statusColor;
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.textBaseline = "middle";
+  ctx.fillText(statusText, 62, 122);
+
+  // 2. ERROR DETECTED
+  const errorBoxColor = isRestored ? "#22c55e" : "#ff5c77";
+  drawRoundedPanel(
+    38,
+    150,
+    228,
+    34,
+    6,
+    "rgba(3, 9, 22, 0.9)",
+    isRestored ? "rgba(34, 197, 94, 0.55)" : "rgba(255, 77, 109, 0.55)",
+    null
+  );
+
+  const smoothPulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(animationTime * 5.5));
+  ctx.fillStyle = isRestored ? "#22c55e" : "#ff4d6d";
+  ctx.globalAlpha = isRestored ? 1 : smoothPulse;
+  ctx.beginPath();
+  ctx.arc(52, 167, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = errorBoxColor;
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText(
+    isRestored ? "ERROR DETECTED: NONE" : `ERROR DETECTED (${remainingErrors})`,
+    64,
+    167
+  );
+
+  // 3. RECOVERY PROGRESS (smoothly interpolated progress bar + completion shimmer)
+  const animatedPercent = Math.round(displayProgressRatio * 100);
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#e6f4ff";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText("RECOVERY PROGRESS", 40, 206);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = isRestored ? "#22c55e" : "#00d4ff";
+  ctx.fillText(`${animatedPercent}%`, 264, 206);
+  ctx.textAlign = "left";
+
+  drawRoundedPanel(38, 214, 228, 14, 7, "#030916", "rgba(0, 212, 255, 0.4)", null);
+  if (displayProgressRatio > 0.005) {
+    const barW = Math.max(12, 224 * displayProgressRatio);
+    ctx.fillStyle = isRestored ? "#22c55e" : "#00d4ff";
+    addRoundedRectPath(40, 216, barW, 10, 5);
+    ctx.fill();
+
+    // Subtle shimmer highlight sweeping across the bar when a step completes
+    if (progressShimmerTimer > 0) {
+      const shimmerProg = 1 - progressShimmerTimer / 0.65;
+      const sx = 40 + barW * shimmerProg;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.beginPath();
+      ctx.arc(Math.min(40 + barW - 4, sx), 221, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Active Error Log
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText("DIAGNOSTIC LOG:", 40, 250);
+
+  config.errors.forEach((err, index) => {
+    const rowY = 272 + index * 24;
+    const isResolved = index < currentStepIndex;
+
+    ctx.fillStyle = isResolved ? "#22c55e" : "#ff5c77";
+    ctx.font = "bold 10.5px Consolas, monospace";
+    ctx.fillText(isResolved ? "[FIXED]" : `[${err.code}]`, 38, rowY);
+
+    ctx.fillStyle = isResolved ? "#7dd3fc" : "#cbd5e1";
+    ctx.font = "10.5px Consolas, monospace";
+    ctx.fillText(err.text, 98, rowY);
+  });
+
+  // Player Position & Controls Card at bottom of Status Panel
+  const posX = Math.round(player.x);
+  const posY = Math.round(player.y);
+  drawRoundedPanel(
+    38,
+    390,
+    228,
+    54,
+    6,
+    currentLevel === 2 ? "rgba(255, 77, 109, 0.08)" : "rgba(0, 212, 255, 0.08)",
+    currentLevel === 2 ? "rgba(255, 77, 109, 0.35)" : "rgba(0, 212, 255, 0.32)",
+    null
+  );
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText(`PLAYER POS: (${posX}, ${posY})`, 48, 408);
+
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "10px Consolas, monospace";
+  ctx.fillText("Move: WASD / Arrows / Mouse", 48, 424);
+  ctx.fillStyle = currentLevel === 2 ? "#fda4af" : "#7dd3fc";
+  ctx.fillText(
+    currentLevel === 2
+      ? "Space/Click node | Avoid hazards"
+      : "Space/Click step (+100 pts)",
+    48,
+    438
+  );
+
+  ctx.restore();
+}
+
+function drawCentralMonitor(monX, monY, monW, monH) {
+  const config = LEVEL_CONFIGS[currentLevel];
+  const totalSteps = config.steps.length;
+  const isHealthy = currentStepIndex === totalSteps;
+  const shakeX = monitorShakeTimer > 0 ? Math.sin(animationTime * 60) * 4 : 0;
+  const shakeY = monitorShakeTimer > 0 ? Math.cos(animationTime * 48) * 2 : 0;
+
+  const x = monX + shakeX;
+  const y = monY + shakeY;
+
+  let bezelColor = currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
+  if (isHealthy) bezelColor = "#22c55e";
+  if (monitorShakeTimer > 0) bezelColor = "#ff4d6d";
+
+  // Monitor outer bezel
+  drawRoundedPanel(x, y, monW, monH, 10, "#061024", bezelColor, bezelColor);
+
+  // Inner glass screen
+  const pad = 12;
+  const scrX = x + pad;
+  const scrY = y + pad;
+  const scrW = monW - pad * 2;
+  const scrH = monH - pad * 2 - 10;
+
+  drawRoundedPanel(scrX, scrY, scrW, scrH, 6, "#020713", "rgba(0, 212, 255, 0.35)", null);
+
+  ctx.save();
+  // Clip animations inside the monitor screen
+  addRoundedRectPath(scrX + 1, scrY + 1, scrW - 2, scrH - 2, 5);
+  ctx.clip();
+
+  // Subtle CRT scanlines
+  ctx.fillStyle = "rgba(0, 212, 255, 0.05)";
+  for (let sy = scrY; sy < scrY + scrH; sy += 6) {
+    ctx.fillRect(scrX, sy, scrW, 2);
+  }
+
+  // Moving cyber scan beam inside monitor
+  const scanY = scrY + ((animationTime * 75) % (scrH + 20)) - 10;
+  const scanGrad = ctx.createLinearGradient(0, scanY - 12, 0, scanY + 12);
+  scanGrad.addColorStop(0, "rgba(0, 212, 255, 0)");
+  scanGrad.addColorStop(0.5, isHealthy ? "rgba(34, 197, 94, 0.22)" : "rgba(0, 212, 255, 0.2)");
+  scanGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
+  ctx.fillStyle = scanGrad;
+  ctx.fillRect(scrX, scanY - 12, scrW, 24);
+
+  // Flickering glitch bars while damaged
+  if (!isHealthy) {
+    const glitchY = scrY + 26 + Math.sin(animationTime * 15) * 14;
+    ctx.fillStyle = "rgba(255, 77, 109, 0.14)";
+    ctx.fillRect(scrX + 8, glitchY, scrW - 16, 8);
+  }
+
+  // Active pulse ring on step completion
+  if (monitorPulseTimer > 0) {
+    const expand = (1 - monitorPulseTimer / 0.7) * 85;
+    ctx.strokeStyle = `rgba(0, 212, 255, ${monitorPulseTimer})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(scrX + scrW / 2, scrY + scrH / 2, 20 + expand, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Screen Header & Main State
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  const animProgress =
+    activeMonitorAnimTimer > 0 && activeMonitorAnimDuration > 0
+      ? 1 - activeMonitorAnimTimer / activeMonitorAnimDuration
+      : 1;
+
+  if (activeMonitorAnim === "restart" && activeMonitorAnimTimer > 0) {
+    drawMonitorRestartAnim(scrX, scrY, scrW, scrH, animProgress);
+  } else if (activeMonitorAnim === "scan" && activeMonitorAnimTimer > 0) {
+    drawMonitorScanAnim(scrX, scrY, scrW, scrH, animProgress);
+  } else if (activeMonitorAnim === "errors" && activeMonitorAnimTimer > 0) {
+    drawMonitorErrorsAnim(scrX, scrY, scrW, scrH, config);
+  } else if (activeMonitorAnim === "restore" && activeMonitorAnimTimer > 0) {
+    drawMonitorRestoreAnim(scrX, scrY, scrW, scrH, animProgress);
+  } else if (activeMonitorAnim === "verify" && activeMonitorAnimTimer > 0) {
+    drawMonitorVerifyAnim(scrX, scrY, scrW, scrH, animProgress);
+  } else {
+    ctx.fillStyle = isHealthy ? "#22c55e" : currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
+    ctx.font = `bold ${monW > 270 ? 17 : 14}px Consolas, monospace`;
+    const mainHeadline = isHealthy
+      ? "SYSTEM RESTORED"
+      : currentStepIndex === 0
+        ? "! SYSTEM DAMAGED !"
+        : `REPAIRING (${currentStepIndex}/${totalSteps})`;
+    ctx.fillText(mainHeadline, scrX + scrW / 2, scrY + 34);
+
+    // Live animated diagnostic waveform
+    ctx.strokeStyle = isHealthy ? "#4ade80" : currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const waveY = scrY + scrH * 0.38;
+    for (let wx = 16; wx <= scrW - 16; wx += 6) {
+      const amp = isHealthy ? 4 : currentStepIndex === 0 ? 10 : 7;
+      const freq = isHealthy ? 0.08 : 0.18;
+      const wy = waveY + Math.sin(wx * freq + animationTime * 8) * amp;
+      if (wx === 16) ctx.moveTo(scrX + wx, wy);
+      else ctx.lineTo(scrX + wx, wy);
+    }
+    ctx.stroke();
+
+    // Display active system error(s) directly on the monitor screen
+    const activeError = config.errors[currentStepIndex];
+    const remainingCount = totalSteps - currentStepIndex;
+    ctx.font = `bold ${monW > 270 ? 11.5 : 10}px Consolas, monospace`;
+    if (isHealthy) {
+      ctx.fillStyle = "#86efac";
+      ctx.fillText("ALL ERRORS CLEARED - SYSTEM OK", scrX + scrW / 2, scrY + scrH - 58);
+    } else if (activeError) {
+      ctx.fillStyle = "#fda4af";
+      ctx.fillText(
+        `[${activeError.code}] ${activeError.text}`,
+        scrX + scrW / 2,
+        scrY + scrH - 60
+      );
+      if (remainingCount > 1 && monW > 270) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "10px Consolas, monospace";
+        ctx.fillText(
+          `${remainingCount} system errors active`,
+          scrX + scrW / 2,
+          scrY + scrH - 46
+        );
+      }
+    }
+  }
+
+  // Subsystem status chips inside the monitor (react to every step!)
+  const chipGap = 6;
+  const chipCount = config.shortTags.length;
+  const chipAreaW = scrW - 24;
+  const chipW = (chipAreaW - chipGap * (chipCount - 1)) / chipCount;
+  const chipY = scrY + scrH - 36;
+
+  config.shortTags.forEach((tag, i) => {
+    const cx = scrX + 12 + i * (chipW + chipGap);
+    const done = i < currentStepIndex;
+    ctx.fillStyle = done ? "rgba(34, 197, 94, 0.25)" : "rgba(255, 77, 109, 0.18)";
+    ctx.strokeStyle = done ? "#22c55e" : "rgba(255, 77, 109, 0.65)";
+    ctx.lineWidth = 1.2;
+    addRoundedRectPath(cx, chipY, chipW, 24, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = done ? "#bbf7d0" : "#fecdd3";
+    ctx.font = `bold ${monW > 270 ? 10 : 8.5}px Consolas, monospace`;
+    ctx.textBaseline = "middle";
+    ctx.fillText(tag, cx + chipW / 2, chipY + 12);
+  });
+
+  ctx.restore();
+
+  // Monitor power LED on bottom bezel
+  ctx.save();
+  ctx.fillStyle = isHealthy ? "#22c55e" : "#00d4ff";
+  ctx.shadowColor = isHealthy ? "#22c55e" : "#00d4ff";
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(x + monW - 18, y + monH - 8, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Monitor stand & base dock
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(0, 212, 255, 0.28)";
+  ctx.fillRect(x + monW / 2 - 22, y + monH, 44, 16);
+  ctx.fillStyle = "rgba(0, 212, 255, 0.45)";
+  addRoundedRectPath(x + monW / 2 - 58, y + monH + 16, 116, 8, 4);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMonitorScanAnim(scrX, scrY, scrW, scrH, progress) {
+  const beamX = scrX + 12 + (scrW - 24) * progress;
+  const grad = ctx.createLinearGradient(beamX - 24, 0, beamX + 24, 0);
+  grad.addColorStop(0, "rgba(0, 212, 255, 0)");
+  grad.addColorStop(0.5, "rgba(0, 212, 255, 0.45)");
+  grad.addColorStop(1, "rgba(0, 212, 255, 0)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(scrX + 4, scrY + 4, scrW - 8, scrH - 44);
+
+  ctx.strokeStyle = "#7dd3fc";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(beamX, scrY + 12);
+  ctx.lineTo(beamX, scrY + scrH - 42);
+  ctx.stroke();
+
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = `bold ${scrW > 250 ? 15 : 12.5}px Consolas, monospace`;
+  ctx.fillText("SCANNING SYSTEM...", scrX + scrW / 2, scrY + 34);
+
+  ctx.fillStyle = "#bae6fd";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText(
+    `DISK & MEMORY CHECK: ${Math.min(100, Math.round(progress * 100))}%`,
+    scrX + scrW / 2,
+    scrY + scrH * 0.52
+  );
+}
+
+function drawMonitorErrorsAnim(scrX, scrY, scrW, scrH, config) {
+  ctx.fillStyle = "#ff5c77";
+  ctx.font = `bold ${scrW > 250 ? 14.5 : 12}px Consolas, monospace`;
+  ctx.fillText("DETECTED SYSTEM ERRORS:", scrX + scrW / 2, scrY + 28);
+
+  const visibleErrors = config.errors.slice(1, 4);
+  visibleErrors.forEach((err, idx) => {
+    const ey = scrY + 52 + idx * 18;
+    ctx.fillStyle = "#fda4af";
+    ctx.font = `${scrW > 250 ? 11 : 9.5}px Consolas, monospace`;
+    ctx.fillText(`[${err.code}] ${err.text}`, scrX + scrW / 2, ey);
+  });
+}
+
+function drawMonitorRestoreAnim(scrX, scrY, scrW, scrH, progress) {
+  const cx = scrX + scrW / 2;
+  const cy = scrY + scrH * 0.44;
+  const ringR = 16 + Math.sin(progress * Math.PI) * 8;
+
+  ctx.strokeStyle = "#22c55e";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = "#4ade80";
+  ctx.font = `bold ${scrW > 250 ? 14 : 11.5}px Consolas, monospace`;
+  ctx.fillText("RESTORE POINT SELECTED", cx, scrY + 28);
+
+  ctx.fillStyle = "#bbf7d0";
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText("SNAPSHOT #RP-CLEAN LOCKED", cx, scrY + scrH - 52);
+}
+
+function drawMonitorVerifyAnim(scrX, scrY, scrW, scrH, progress) {
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 12.5px Consolas, monospace";
+  ctx.fillText("VERIFYING SYSTEM FILES...", scrX + scrW / 2, scrY + 30);
+
+  const blocks = 6;
+  const blockW = 22;
+  const gap = 6;
+  const startX = scrX + (scrW - (blocks * blockW + (blocks - 1) * gap)) / 2;
+  const litCount = Math.ceil(progress * blocks);
+
+  for (let i = 0; i < blocks; i++) {
+    ctx.fillStyle = i < litCount ? "#22c55e" : "rgba(0, 212, 255, 0.2)";
+    addRoundedRectPath(startX + i * (blockW + gap), scrY + 50, blockW, 18, 4);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = "#a7f3d0";
+  ctx.font = "10.5px Consolas, monospace";
+  ctx.fillText("CHECKSUM INTEGRITY: PASS", scrX + scrW / 2, scrY + scrH - 48);
+}
+
+function drawMonitorRestartAnim(scrX, scrY, scrW, scrH, progress) {
+  const cx = scrX + scrW / 2;
+  const isRebootDone = progress >= 0.65;
+
+  if (!isRebootDone) {
+    const angle = animationTime * 10;
+    ctx.strokeStyle = "#00d4ff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, scrY + scrH * 0.42, 18, angle, angle + Math.PI * 1.4);
+    ctx.stroke();
+
+    ctx.fillStyle = "#00d4ff";
+    ctx.font = `bold ${scrW > 250 ? 15 : 12.5}px Consolas, monospace`;
+    ctx.fillText("RESTARTING SYSTEM...", cx, scrY + 30);
+
+    const pct = Math.min(100, Math.round((progress / 0.65) * 100));
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "bold 11.5px Consolas, monospace";
+    ctx.fillText(`REBOOTING CORE: ${pct}%`, cx, scrY + scrH - 52);
+  } else {
+    ctx.fillStyle = "#22c55e";
+    ctx.font = `bold ${scrW > 250 ? 18 : 15}px Consolas, monospace`;
+    ctx.fillText("SYSTEM RESTORED", cx, scrY + scrH * 0.36);
+
+    ctx.fillStyle = "#a7f3d0";
+    ctx.font = `bold ${scrW > 250 ? 12 : 10.5}px Consolas, monospace`;
+    ctx.fillText("ALL ERRORS CLEARED - REBOOT OK", cx, scrY + scrH * 0.56);
+  }
+}
+
+function drawActionButton(rect, label, isHovered, accentColor = "#00d4ff") {
+  const fillColor = isHovered ? accentColor : "rgba(0, 212, 255, 0.12)";
+  const textColor = isHovered ? "#030917" : accentColor;
+
+  drawRoundedPanel(
+    rect.x,
+    rect.y,
+    rect.w,
+    rect.h,
+    6,
+    fillColor,
+    accentColor,
+    isHovered ? accentColor : "rgba(0, 212, 255, 0.35)"
+  );
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = textColor;
+  const fontSize = rect.w < 190 ? 12.5 : 14;
+  ctx.font = `bold ${fontSize}px Consolas, monospace`;
+  ctx.fillText(label.toUpperCase(), rect.x + rect.w / 2, rect.y + rect.h / 2);
+  ctx.restore();
+}
+
+function drawFeedbackBanner() {
+  let borderColor = "rgba(0, 212, 255, 0.45)";
+  let textColor = "#bfefff";
+
+  if (feedbackType === "success") {
+    borderColor = "#22c55e";
+    textColor = "#86efac";
+  } else if (feedbackType === "error") {
+    borderColor = "#ff4d6d";
+    textColor = "#fda4af";
+  }
+
+  drawRoundedPanel(
+    24,
+    470,
+    912,
+    52,
+    8,
+    "rgba(8, 18, 38, 0.94)",
+    borderColor,
+    borderColor
+  );
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = textColor;
+  ctx.font = "bold 14.5px Consolas, monospace";
+  ctx.fillText(feedbackMessage, CANVAS_WIDTH / 2, 496);
+  ctx.restore();
+}
+
+function drawPauseOverlay() {
+  ctx.save();
+  ctx.fillStyle = "rgba(2, 6, 16, 0.82)";
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.restore();
+
+  drawRoundedPanel(250, 145, 460, 255, 12, "#081226", "#f59e0b", "rgba(245, 158, 11, 0.5)");
+
+  ctx.save();
+  ctx.textAlign = "center";
+
+  ctx.fillStyle = "#fbbf24";
+  ctx.shadowColor = "#f59e0b";
+  ctx.shadowBlur = 14;
+  ctx.font = "bold 30px Consolas, monospace";
+  ctx.fillText("GAME PAUSED", CANVAS_WIDTH / 2, 206);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "15px Consolas, monospace";
+  ctx.fillText("Countdown timer is paused.", CANVAS_WIDTH / 2, 248);
+
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 16px Consolas, monospace";
+  ctx.fillText(
+    `LEVEL ${currentLevel}   |   SCORE: ${score}   |   TIME LEFT: ${Math.ceil(timeLeft)}s`,
+    CANVAS_WIDTH / 2,
+    290
+  );
+  ctx.restore();
+
+  drawActionButton(
+    modalSingleRect,
+    "Resume",
+    hoveredButtonId === modalSingleRect.id,
+    "#00d4ff"
+  );
+}
+
+function drawEndOverlay() {
+  const fade = Math.min(1, Math.max(0.05, endOverlayFade));
+  const slideOffset = (1 - fade) * 14;
+
+  let accentColor = "#00d4ff";
+  let badgeText = "STAGE 1 CLEAR // TUTORIAL COMPLETE";
+  let titleText = "LEVEL 1 VICTORY!";
+  let congratsText = "Congratulations! System repaired & Level 2 is now unlocked!";
+
+  if (gameState === "win") {
+    accentColor = "#22c55e";
+    badgeText = "MISSION ACCOMPLISHED // ALL LEVELS RESTORED";
+    titleText = "LEVEL 2 VICTORY!";
+    congratsText = "Congratulations! You defeated all cyber threats & restored the core!";
+  } else if (gameState === "gameover") {
+    accentColor = "#ff4d6d";
+    badgeText = `SYSTEM FAILURE // LEVEL ${currentLevel} TIMED OUT`;
+    titleText = "GAME OVER";
+    congratsText = `Time expired on Level ${currentLevel} before recovery finished. Try again!`;
+  }
+
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = "rgba(2, 6, 16, 0.85)";
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.translate(0, slideOffset);
+
+  // Main cyber-tech victory / game-over card
+  drawRoundedPanel(200, 70, 560, 398, 12, "#081226", accentColor, accentColor);
+
+  // Top decorative cyber pill badge
+  drawRoundedPanel(
+    310,
+    84,
+    340,
+    24,
+    12,
+    "rgba(3, 9, 22, 0.9)",
+    accentColor,
+    null
+  );
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = accentColor;
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText(badgeText, CANVAS_WIDTH / 2, 96);
+
+  // Main Title
+  ctx.shadowColor = accentColor;
+  ctx.shadowBlur = 16;
+  ctx.font = "bold 28px Consolas, monospace";
+  ctx.fillText(titleText, CANVAS_WIDTH / 2, 132);
+
+  // Congratulatory / Status Message
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = gameState === "gameover" ? "#fecdd3" : "#e2f5ff";
+  ctx.font = "12.5px Consolas, monospace";
+  ctx.fillText(congratsText, CANVAS_WIDTH / 2, 162);
+
+  // Score & High Score Banner
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 14.5px Consolas, monospace";
+  const highBadge = runStats.isNewHighScore ? "  [NEW HIGH!]" : "";
+  ctx.fillText(
+    `FINAL SCORE: ${score}   |   HIGH SCORE: ${stats.highScore}${highBadge}`,
+    CANVAS_WIDTH / 2,
+    190
+  );
+
+  // Statistics Breakdown Panel
+  drawRoundedPanel(
+    232,
+    208,
+    496,
+    162,
+    8,
+    "rgba(3, 9, 22, 0.9)",
+    "rgba(0, 212, 255, 0.34)",
+    null
+  );
+
+  const timeRow =
+    gameState === "completed"
+      ? {
+          label: "Level 1 Time Taken",
+          value: formatDuration(runStats.level1TimeTaken)
+        }
+      : gameState === "win"
+        ? {
+            label: "Time Taken (L1 / L2)",
+            value: `${formatDuration(runStats.level1TimeTaken)} / ${formatDuration(runStats.level2TimeTaken)}`
+          }
+        : {
+            label: `Level ${currentLevel} Time Elapsed`,
+            value: `${LEVEL_CONFIGS[currentLevel].timeLimit.toFixed(1)}s (Expired)`
+          };
+
+  const statRows = [
+    {
+      label: "Completed Recovery Steps",
+      value: `${runStats.stepsCompleted}  (Total: ${stats.totalStepsCompleted})`
+    },
+    {
+      label: "Correct Selections",
+      value: `${runStats.correctSelections}  (Total: ${stats.totalCorrectSelections})`
+    },
+    {
+      label: "Incorrect Selections",
+      value: `${runStats.incorrectSelections}  (Total: ${stats.totalIncorrectSelections})`
+    },
+    timeRow,
+    {
+      label: "Best Recorded High Score",
+      value: `${stats.highScore} pts`
+    }
+  ];
+
+  statRows.forEach((row, index) => {
+    const ry = 230 + index * 28;
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "13px Consolas, monospace";
+    ctx.fillText(row.label, 252, ry);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e6f4ff";
+    ctx.font = "bold 13px Consolas, monospace";
+    ctx.fillText(row.value, 708, ry);
+  });
+
+  if (gameState === "completed" && currentLevel === 1) {
+    drawActionButton(
+      modalTriLeftRect,
+      "Play Again",
+      hoveredButtonId === modalTriLeftRect.id,
+      "#88a9c9"
+    );
+    drawActionButton(
+      modalTriMidRect,
+      "Continue to Level 2",
+      hoveredButtonId === modalTriMidRect.id,
+      "#00d4ff"
+    );
+    drawActionButton(
+      modalTriRightRect,
+      "Main Menu",
+      hoveredButtonId === modalTriRightRect.id,
+      "#88a9c9"
+    );
+  } else {
+    drawActionButton(
+      modalLeftRect,
+      "Play Again",
+      hoveredButtonId === modalLeftRect.id,
+      accentColor
+    );
+    drawActionButton(
+      modalRightRect,
+      "Main Menu",
+      hoveredButtonId === modalRightRect.id,
+      "#88a9c9"
+    );
+  }
+
+  ctx.restore();
+}
+
+// =========================================
+// 8. Level 1 Visuals (Computer Repair Tutorial)
+// =========================================
+function drawLevel1CenterTutorial() {
+  drawRoundedPanel(
+    294,
+    66,
+    360,
+    390,
+    10,
+    "rgba(7, 16, 34, 0.9)",
+    "rgba(0, 212, 255, 0.38)",
+    "rgba(0, 212, 255, 0.16)"
+  );
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 13px Consolas, monospace";
+  ctx.fillText("CENTRAL WORKSTATION // REPAIR TUTORIAL", 474, 88);
+  ctx.restore();
+
+  // Central computer monitor
+  drawCentralMonitor(318, 102, 312, 210);
+
+  // Tutorial instruction card below the monitor
+  drawRoundedPanel(
+    318,
+    348,
+    312,
+    92,
+    8,
+    "rgba(0, 212, 255, 0.08)",
+    "rgba(0, 212, 255, 0.34)",
+    null
+  );
+
+  ctx.save();
+  ctx.fillStyle = "#38bdf8";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText("COMPUTER REPAIR TUTORIAL GUIDE:", 334, 370);
+
+  ctx.fillStyle = "#e6f4ff";
+  ctx.font = "11.5px Consolas, monospace";
+  ctx.fillText("Restore the PC in 4 logical steps:", 334, 392);
+
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText("1.Scan -> 2.Errors -> 3.Point -> 4.Reboot", 334, 414);
+
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "10.5px Consolas, monospace";
+  ctx.fillText(
+    lastCompletedStepName
+      ? `Last step executed: ${lastCompletedStepName}`
+      : "Click the matching step on the right panel.",
+    334,
+    432
+  );
+  ctx.restore();
+}
+
+function drawLevel1RecoveryButtons() {
+  const config = LEVEL_CONFIGS[1];
+
+  drawRoundedPanel(
+    668,
+    66,
+    268,
+    390,
+    10,
+    "rgba(7, 16, 34, 0.92)",
+    "rgba(0, 212, 255, 0.38)",
+    "rgba(0, 212, 255, 0.16)"
+  );
+
+  ctx.save();
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 14px Consolas, monospace";
+  ctx.fillText("RECOVERY STEPS", 684, 90);
+
+  ctx.fillStyle = "#88a9c9";
+  ctx.font = "11.5px Consolas, monospace";
+  ctx.fillText("Select steps in order:", 684, 110);
+  ctx.restore();
+
+  const completedSteps = config.steps.slice(0, currentStepIndex);
+  const buttons = getStepButtonRects();
+
+  buttons.forEach((btn) => {
+    const isCompleted = completedSteps.includes(btn.label);
+    const isWrong = wrongFlashStep === btn.label && wrongFlashTimer > 0;
+    const isHovered = hoveredButtonId === btn.id && !isCompleted && gameState === "playing";
+
+    let fillColor = "rgba(0, 212, 255, 0.09)";
+    let borderColor = "rgba(0, 212, 255, 0.5)";
+    let glowColor = null;
+    let textColor = "#e6f4ff";
+
+    if (isCompleted) {
+      fillColor = "rgba(34, 197, 94, 0.18)";
+      borderColor = "#22c55e";
+      glowColor = "rgba(34, 197, 94, 0.38)";
+      textColor = "#bbf7d0";
+    } else if (isWrong) {
+      fillColor = "rgba(255, 77, 109, 0.24)";
+      borderColor = "#ff4d6d";
+      glowColor = "rgba(255, 77, 109, 0.55)";
+      textColor = "#fecdd3";
+    } else if (isHovered) {
+      fillColor = "rgba(0, 212, 255, 0.24)";
+      borderColor = "#00d4ff";
+      glowColor = "rgba(0, 212, 255, 0.7)";
+      textColor = "#ffffff";
+    }
+
+    // Circuit trace connecting each button to the central monitor panel
+    ctx.save();
+    ctx.strokeStyle = isCompleted
+      ? "rgba(34, 197, 94, 0.65)"
+      : isHovered
+        ? "#00d4ff"
+        : "rgba(0, 212, 255, 0.25)";
+    ctx.lineWidth = isHovered ? 2.4 : 1.5;
+    ctx.beginPath();
+    ctx.moveTo(654, btn.y + btn.h / 2);
+    ctx.lineTo(btn.x, btn.y + btn.h / 2);
+    ctx.stroke();
+    ctx.restore();
+
+    drawRoundedPanel(btn.x, btn.y, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
+
+    if (isHovered) {
+      drawHoverBrackets(btn);
+    }
+
+    ctx.save();
+    ctx.fillStyle = textColor;
+    ctx.font = "bold 15px Consolas, monospace";
+    ctx.fillText(btn.label, btn.x + 16, btn.y + 26);
+
+    ctx.font = "bold 11px Consolas, monospace";
+    if (isCompleted) {
+      const stepNum = config.steps.indexOf(btn.label) + 1;
+      ctx.fillStyle = "#22c55e";
+      ctx.fillText(`STEP ${stepNum} COMPLETE`, btn.x + 16, btn.y + 46);
+    } else {
+      ctx.fillStyle = isHovered ? "#00d4ff" : "#88a9c9";
+      ctx.fillText(isHovered ? "PRESS SPACE OR CLICK >" : "READY", btn.x + 16, btn.y + 46);
+    }
+    ctx.restore();
+  });
+}
+
+// =========================================
+// 9. Level 2 Visuals (Advanced Cyber Challenge)
+// =========================================
+function drawLevel2EnergyPatterns() {
+  const cx = 478;
+  const cy = 250;
+
+  ctx.save();
+  // Clip blue cyber energy waves inside the Level 2 arena
+  addRoundedRectPath(
+    LEVEL2_ARENA.x + 2,
+    LEVEL2_ARENA.y + 2,
+    LEVEL2_ARENA.w - 4,
+    LEVEL2_ARENA.h - 4,
+    8
+  );
+  ctx.clip();
+
+  // Expanding concentric blue cyber energy rings from the central computer
+  for (let i = 0; i < 3; i++) {
+    const phase = (animationTime * 0.45 + i * 0.33) % 1;
+    const radius = 55 + phase * 260;
+    const alpha = (1 - phase) * 0.24;
+
+    ctx.strokeStyle = `rgba(0, 212, 255, ${alpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Sweeping blue cyber scan wave across the arena grid
+  const sweepX = LEVEL2_ARENA.x + ((animationTime * 110) % (LEVEL2_ARENA.w + 80)) - 40;
+  const sweepGrad = ctx.createLinearGradient(sweepX - 35, 0, sweepX + 35, 0);
+  sweepGrad.addColorStop(0, "rgba(0, 212, 255, 0)");
+  sweepGrad.addColorStop(0.5, "rgba(0, 212, 255, 0.1)");
+  sweepGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
+  ctx.fillStyle = sweepGrad;
+  ctx.fillRect(LEVEL2_ARENA.x, LEVEL2_ARENA.y, LEVEL2_ARENA.w, LEVEL2_ARENA.h);
+
+  // Orbiting blue energy nodes around the central monitor
+  for (let n = 0; n < 4; n++) {
+    const angle = animationTime * 1.4 + (n * Math.PI) / 2;
+    const ox = cx + Math.cos(angle) * 145;
+    const oy = cy + Math.sin(angle) * 105;
+
+    ctx.fillStyle = "rgba(56, 189, 248, 0.75)";
+    ctx.shadowColor = "#00d4ff";
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawLevel2CyberArena() {
+  const config = LEVEL_CONFIGS[2];
+  const isFlashing = arenaFlashTimer > 0;
+  const arenaBorder = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.42)";
+  const arenaGlow = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.22)";
+
+  drawRoundedPanel(
+    LEVEL2_ARENA.x,
+    LEVEL2_ARENA.y,
+    LEVEL2_ARENA.w,
+    LEVEL2_ARENA.h,
+    10,
+    "rgba(4, 10, 24, 0.94)",
+    arenaBorder,
+    arenaGlow
+  );
+
+  // Moving blue cyber energy patterns inside the Level 2 arena
+  drawLevel2EnergyPatterns();
+
+  ctx.save();
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 12px Consolas, monospace";
+  ctx.fillText(
+    "CYBER ARENA // REACH CHECKPOINTS (WASD/ARROWS + SPACE OR CLICK) & DODGE HAZARDS",
+    LEVEL2_ARENA.x + 14,
+    LEVEL2_ARENA.y + 20
+  );
+
+  // Circuit traces & moving blue pulses linking each checkpoint to the central monitor
+  const buttons = getStepButtonRects();
+  const completedSteps = config.steps.slice(0, currentStepIndex);
+
+  buttons.forEach((btn, idx) => {
+    const isCompleted = completedSteps.includes(btn.label);
+    const isHovered = hoveredButtonId === btn.id && !isCompleted && gameState === "playing";
+    const bx = btn.x + btn.w / 2;
+    const by = btn.y + btn.h / 2;
+
+    ctx.strokeStyle = isCompleted
+      ? "rgba(34, 197, 94, 0.65)"
+      : isHovered
+        ? "#00d4ff"
+        : "rgba(0, 212, 255, 0.28)";
+    ctx.lineWidth = isHovered ? 2.5 : 1.6;
+    ctx.beginPath();
+    ctx.moveTo(478, 250);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+
+    // Moving blue cyber packet along conduit
+    const t = (animationTime * 0.6 + idx * 0.2) % 1;
+    const px = 478 + (bx - 478) * t;
+    const py = 250 + (by - 250) * t;
+    ctx.fillStyle = isCompleted ? "#4ade80" : "#7dd3fc";
+    ctx.beginPath();
+    ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Subtle hazard lane guides
+  ctx.setLineDash([6, 6]);
+  ctx.strokeStyle = "rgba(255, 77, 109, 0.26)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(318, 157);
+  ctx.lineTo(912, 157);
+  ctx.moveTo(318, 374);
+  ctx.lineTo(912, 374);
+  ctx.moveTo(654, 102);
+  ctx.lineTo(654, 438);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Central computer monitor right in the heart of the cyber arena
+  drawCentralMonitor(358, 168, 240, 166);
+
+  // Draw the 5 interactive recovery checkpoints around the central monitor
+  buttons.forEach((btn) => {
+    const isCompleted = completedSteps.includes(btn.label);
+    const isWrong = wrongFlashStep === btn.label && wrongFlashTimer > 0;
+    const isHovered = hoveredButtonId === btn.id && !isCompleted && gameState === "playing";
+
+    let fillColor = "rgba(0, 212, 255, 0.11)";
+    let borderColor = "rgba(0, 212, 255, 0.6)";
+    let glowColor = "rgba(0, 212, 255, 0.26)";
+    let textColor = "#e6f4ff";
+
+    if (isCompleted) {
+      fillColor = "rgba(34, 197, 94, 0.2)";
+      borderColor = "#22c55e";
+      glowColor = "rgba(34, 197, 94, 0.45)";
+      textColor = "#bbf7d0";
+    } else if (isWrong) {
+      fillColor = "rgba(255, 77, 109, 0.24)";
+      borderColor = "#ff4d6d";
+      glowColor = "rgba(255, 77, 109, 0.55)";
+      textColor = "#fecdd3";
+    } else if (isHovered) {
+      fillColor = "rgba(0, 212, 255, 0.28)";
+      borderColor = "#00d4ff";
+      glowColor = "#00d4ff";
+      textColor = "#ffffff";
+    }
+
+    drawRoundedPanel(btn.x, btn.y, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
+
+    // Checkpoint beacon dot on left corner of pad
+    ctx.save();
+    ctx.fillStyle = isCompleted ? "#22c55e" : isHovered ? "#7dd3fc" : "#00d4ff";
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(btn.x + 14, btn.y + 18, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (isHovered) {
+      drawHoverBrackets(btn);
+    }
+
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = textColor;
+    ctx.font = "bold 13.5px Consolas, monospace";
+    ctx.fillText(btn.label, btn.x + btn.w / 2 + 4, btn.y + 18);
+
+    ctx.font = "bold 10.5px Consolas, monospace";
+    if (isCompleted) {
+      const stepNum = config.steps.indexOf(btn.label) + 1;
+      ctx.fillStyle = "#22c55e";
+      ctx.fillText(`CHECKPOINT ${stepNum} DONE`, btn.x + btn.w / 2, btn.y + 36);
+    } else {
+      ctx.fillStyle = isHovered ? "#7dd3fc" : "#88a9c9";
+      ctx.fillText(
+        isHovered ? "PRESS SPACE OR CLICK" : "CHECKPOINT READY",
+        btn.x + btn.w / 2,
+        btn.y + 36
+      );
+    }
+    ctx.restore();
+  });
+
+  drawHazards();
+
+  // Soft pulsing red danger border vignette when colliding with a hazard
+  if (arenaFlashTimer > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 46, 99, ${Math.min(0.85, arenaFlashTimer * 1.8)})`;
+    ctx.lineWidth = 6;
+    addRoundedRectPath(
+      LEVEL2_ARENA.x + 3,
+      LEVEL2_ARENA.y + 3,
+      LEVEL2_ARENA.w - 6,
+      LEVEL2_ARENA.h - 6,
+      8
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Prominent Hazard Collision Warning Banner inside the open top-center gap
+  if (hazardWarningTimer > 0) {
+    drawRoundedPanel(
+      520,
+      98,
+      184,
+      38,
+      6,
+      "rgba(127, 29, 29, 0.94)",
+      "#ff4d6d",
+      "#ff4d6d"
+    );
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffe4e6";
+    ctx.font = "bold 11.5px Consolas, monospace";
+    ctx.fillText("! HAZARD HIT !", 612, 110);
+    ctx.fillStyle = "#fda4af";
+    ctx.font = "bold 10.5px Consolas, monospace";
+    ctx.fillText("-25 PTS", 612, 125);
+    ctx.restore();
+  }
+}
+
+function drawHazards() {
+  ctx.save();
+
+  hazards.forEach((hazard, index) => {
+    const pulse = 1 + Math.sin(animationTime * 8 + index) * 0.16;
+
+    // Outer danger aura
+    ctx.fillStyle = "rgba(255, 46, 99, 0.18)";
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 1.65 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pulsing warning ring
+    ctx.strokeStyle = "#ff2e63";
+    ctx.lineWidth = 2.4;
+    ctx.shadowColor = "#ff2e63";
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating orange/crimson danger blades
+    for (let a = 0; a < 4; a++) {
+      const angle = animationTime * 6 + (a * Math.PI) / 2;
+      const rx = hazard.x + Math.cos(angle) * (hazard.radius + 4);
+      const ry = hazard.y + Math.sin(angle) * (hazard.radius + 4);
+      ctx.fillStyle = "#ff8c42";
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Inner core + warning symbol
+    ctx.fillStyle = "#ff2e63";
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 11px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("!", hazard.x, hazard.y + 0.5);
+  });
+
+  ctx.restore();
+}
+
+// =========================================
+// 10. Player Interaction Indicator & Visual Effects
+// =========================================
+function drawHoverBrackets(rect) {
+  const pad = 4;
+  const len = 10;
+  const x1 = rect.x - pad;
+  const y1 = rect.y - pad;
+  const x2 = rect.x + rect.w + pad;
+  const y2 = rect.y + rect.h + pad;
+
+  ctx.save();
+  ctx.strokeStyle = "#7dd3fc";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#00d4ff";
+  ctx.shadowBlur = 10;
+
+  const corners = [
+    [[x1, y1 + len], [x1, y1], [x1 + len, y1]],
+    [[x2 - len, y1], [x2, y1], [x2, y1 + len]],
+    [[x1, y2 - len], [x1, y2], [x1 + len, y2]],
+    [[x2 - len, y2], [x2, y2], [x2, y2 - len]]
+  ];
+
+  corners.forEach((c) => {
+    ctx.beginPath();
+    ctx.moveTo(c[0][0], c[0][1]);
+    ctx.lineTo(c[1][0], c[1][1]);
+    ctx.lineTo(c[2][0], c[2][1]);
+    ctx.stroke();
+  });
+  ctx.restore();
+}
+
+function drawPlayerInteractionIndicator() {
+  // Draw click ripples & floating score popups
+  ctx.save();
+  clickRipples.forEach((ripple) => {
+    ctx.strokeStyle = ripple.color;
+    ctx.globalAlpha = Math.max(0, ripple.alpha);
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+
+  floatingPopups.forEach((popup) => {
+    ctx.globalAlpha = Math.max(0, popup.alpha);
+    ctx.fillStyle = popup.color;
+    ctx.font = "bold 14px Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.shadowColor = popup.color;
+    ctx.shadowBlur = 8;
+    ctx.fillText(popup.text, popup.x, popup.y);
+  });
+  ctx.restore();
+
+  if (gameState !== "playing") return;
+
+  // Blink during brief post-hit shield in Level 2
+  if (
+    currentLevel === 2 &&
+    hazardInvulnTimer > 0 &&
+    Math.floor(animationTime * 16) % 2 === 0
+  ) {
+    return;
+  }
+
+  // Visible Cyber Probe character indicator at (player.x, player.y)
+  const reticleRadius = hoveredButtonId ? 14 : player.radius;
+  const reticleColor = hoveredButtonId ? "#22c55e" : "#00d4ff";
+
+  ctx.save();
+  // Soft glow halo
+  ctx.fillStyle = hoveredButtonId
+    ? "rgba(34, 197, 94, 0.22)"
+    : "rgba(0, 212, 255, 0.2)";
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, reticleRadius + 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = reticleColor;
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = reticleColor;
+  ctx.shadowBlur = 12;
+
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, reticleRadius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Crosshair ticks
+  ctx.beginPath();
+  ctx.moveTo(player.x - reticleRadius - 5, player.y);
+  ctx.lineTo(player.x - reticleRadius + 2, player.y);
+  ctx.moveTo(player.x + reticleRadius - 2, player.y);
+  ctx.lineTo(player.x + reticleRadius + 5, player.y);
+  ctx.moveTo(player.x, player.y - reticleRadius - 5);
+  ctx.lineTo(player.x, player.y - reticleRadius + 2);
+  ctx.moveTo(player.x, player.y + reticleRadius - 2);
+  ctx.lineTo(player.x, player.y + reticleRadius + 5);
+  ctx.stroke();
+
+  // Bright player core
+  ctx.fillStyle = "#e0f7ff";
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+// =========================================
+// 11. Utility & Input Hit-Testing
+// =========================================
+function getPointOnPath(points, t) {
+  let totalLength = 0;
+  const segmentLengths = [];
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const dx = points[i + 1][0] - points[i][0];
+    const dy = points[i + 1][1] - points[i][1];
+    const length = Math.hypot(dx, dy);
+    segmentLengths.push(length);
+    totalLength += length;
+  }
+
+  let targetDistance = t * totalLength;
+
+  for (let i = 0; i < segmentLengths.length; i++) {
+    if (targetDistance <= segmentLengths[i]) {
+      const ratio = targetDistance / segmentLengths[i];
+      return {
+        x: points[i][0] + (points[i + 1][0] - points[i][0]) * ratio,
+        y: points[i][1] + (points[i + 1][1] - points[i][1]) * ratio
+      };
+    }
+    targetDistance -= segmentLengths[i];
+  }
+
+  const last = points[points.length - 1];
+  return { x: last[0], y: last[1] };
+}
+
+function getCanvasCoordinates(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = CANVAS_WIDTH / rect.width;
+  const scaleY = CANVAS_HEIGHT / rect.height;
+
+  return {
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY
+  };
+}
+
+function isInsideRect(x, y, rect) {
+  return (
+    x >= rect.x &&
+    x <= rect.x + rect.w &&
+    y >= rect.y &&
+    y <= rect.y + rect.h
+  );
+}
+
+function refreshCursorHover() {
+  if (gameState === "playing") {
+    const hitByPlayer = getButtonAtPosition(player.x, player.y);
+    const hitByMouse = mousePos.insideCanvas
+      ? getButtonAtPosition(mousePos.x, mousePos.y)
+      : null;
+
+    const activeHit = hitByPlayer || hitByMouse;
+    hoveredButtonId = activeHit ? activeHit.id : null;
+    canvas.classList.toggle("pointer", Boolean(hitByMouse));
+    return;
+  }
+
+  if (!mousePos.insideCanvas) {
+    hoveredButtonId = null;
+    canvas.classList.remove("pointer");
+    return;
+  }
+
+  const hitButton = getButtonAtPosition(mousePos.x, mousePos.y);
+  hoveredButtonId = hitButton ? hitButton.id : null;
+  canvas.classList.toggle("pointer", Boolean(hitButton));
+}
+
+function getButtonAtPosition(x, y) {
+  if (gameState === "playing") {
+    const config = LEVEL_CONFIGS[currentLevel];
+    const completedSteps = config.steps.slice(0, currentStepIndex);
+    const stepRects = getStepButtonRects();
+
+    for (const btn of stepRects) {
+      if (!completedSteps.includes(btn.label) && isInsideRect(x, y, btn)) {
+        return btn;
+      }
+    }
+  } else if (gameState === "paused") {
+    if (isInsideRect(x, y, modalSingleRect)) {
+      return modalSingleRect;
+    }
+  } else if (gameState === "completed" && currentLevel === 1) {
+    if (isInsideRect(x, y, modalTriLeftRect)) return modalTriLeftRect;
+    if (isInsideRect(x, y, modalTriMidRect)) return modalTriMidRect;
+    if (isInsideRect(x, y, modalTriRightRect)) return modalTriRightRect;
+  } else if (gameState === "win" || gameState === "gameover") {
+    if (isInsideRect(x, y, modalLeftRect)) return modalLeftRect;
+    if (isInsideRect(x, y, modalRightRect)) return modalRightRect;
+  }
+
+  return null;
+}
+
+// =========================================
+// 12. Main Animation & Update Loop
+// =========================================
+function update(deltaTime) {
+  animationTime += deltaTime;
+
+  if (
+    (gameState === "completed" || gameState === "win" || gameState === "gameover") &&
+    endOverlayFade < 1
+  ) {
+    endOverlayFade = Math.min(1, endOverlayFade + deltaTime * 2.8);
+  }
+
+  if (gameState !== "playing" && gameState !== "restarting") {
+    return;
+  }
+
+  updateEffects(deltaTime);
+
+  // Smoothly animate recovery progress bar toward target completion ratio
+  const targetRatio = currentStepIndex / LEVEL_CONFIGS[currentLevel].steps.length;
+  displayProgressRatio += (targetRatio - displayProgressRatio) * Math.min(1, deltaTime * 8);
+  if (Math.abs(targetRatio - displayProgressRatio) < 0.002) {
+    displayProgressRatio = targetRatio;
+  }
+
+  if (progressShimmerTimer > 0) {
+    progressShimmerTimer = Math.max(0, progressShimmerTimer - deltaTime);
+  }
+
+  if (levelTransitionTimer > 0) {
+    levelTransitionTimer = Math.max(0, levelTransitionTimer - deltaTime);
+  }
+
+  if (activeMonitorAnimTimer > 0) {
+    activeMonitorAnimTimer = Math.max(0, activeMonitorAnimTimer - deltaTime);
+    if (activeMonitorAnimTimer === 0) {
+      const finishedAnim = activeMonitorAnim;
+      activeMonitorAnim = "";
+      if (gameState === "restarting") {
+        finishLevelAfterRestart();
+        return;
+      } else if (finishedAnim) {
+        playStepCompleteSound();
+      }
+    }
+  }
+
+  if (gameState !== "playing") {
+    return;
+  }
+
+  if (wrongFlashTimer > 0) {
+    wrongFlashTimer = Math.max(0, wrongFlashTimer - deltaTime);
+    if (wrongFlashTimer === 0) {
+      wrongFlashStep = null;
+    }
+  }
+
+  if (monitorPulseTimer > 0) {
+    monitorPulseTimer = Math.max(0, monitorPulseTimer - deltaTime);
+  }
+
+  if (monitorShakeTimer > 0) {
+    monitorShakeTimer = Math.max(0, monitorShakeTimer - deltaTime);
+  }
+
+  if (hazardInvulnTimer > 0) {
+    hazardInvulnTimer = Math.max(0, hazardInvulnTimer - deltaTime);
+  }
+
+  if (hazardWarningTimer > 0) {
+    hazardWarningTimer = Math.max(0, hazardWarningTimer - deltaTime);
+  }
+
+  if (arenaFlashTimer > 0) {
+    arenaFlashTimer = Math.max(0, arenaFlashTimer - deltaTime);
+  }
+
+  updatePlayerMovement(deltaTime);
+
+  const prevDisplaySeconds = Math.ceil(timeLeft);
+  timeLeft -= deltaTime;
+
+  if (currentLevel === 2) {
+    updateHazards(deltaTime);
+    checkHazardCollisions();
+  }
+
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    gameState = "gameover";
+    endOverlayFade = 0;
+    hoveredButtonId = null;
+    stopMusicLoop();
+    if (score > stats.highScore) {
+      stats.highScore = score;
+      runStats.isNewHighScore = true;
+    }
+    saveStats();
+    syncStatsMenuDisplay();
+    playGameOverSound();
+    systemStatus.textContent = "STATUS: GAME OVER";
+    footerHint.textContent = "TIME EXPIRED - CLICK PLAY AGAIN OR MAIN MENU";
+    syncHud();
+    refreshCursorHover();
+    return;
+  }
+
+  if (Math.ceil(timeLeft) !== prevDisplaySeconds) {
+    syncHud();
+  }
+}
+
+function render(deltaTime) {
+  drawCyberBackground();
+  drawCircuitBoard(animationTime);
+  drawParticles(deltaTime);
+
+  if (gameState === "start") {
+    drawSystemStatusPanel();
+    drawLevel1CenterTutorial();
+  } else {
+    drawCanvasProgressHeader();
+    drawSystemStatusPanel();
+
+    if (currentLevel === 1) {
+      drawLevel1CenterTutorial();
+      drawLevel1RecoveryButtons();
+    } else {
+      drawLevel2CyberArena();
+    }
+
+    drawFeedbackBanner();
+    drawPlayerInteractionIndicator();
+  }
+
+  if (gameState === "paused") {
+    drawPauseOverlay();
+  } else if (
+    gameState === "completed" ||
+    gameState === "win" ||
+    gameState === "gameover"
+  ) {
+    drawEndOverlay();
+  }
+
+  // Smooth cyber-tech transition overlay when starting Level 1 or advancing to Level 2
+  if (levelTransitionTimer > 0 && gameState === "playing") {
+    const alpha = Math.min(1, levelTransitionTimer / levelTransitionDuration);
+    ctx.save();
+    ctx.fillStyle = `rgba(3, 8, 22, ${alpha * 0.88})`;
+    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.globalAlpha = Math.min(1, alpha * 1.4);
+    ctx.fillStyle = "#00d4ff";
+    ctx.shadowColor = "#00d4ff";
+    ctx.shadowBlur = 16;
+    ctx.font = "bold 24px Consolas, monospace";
+    ctx.fillText(levelTransitionTitle, CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 - 12);
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#bae6fd";
+    ctx.font = "14px Consolas, monospace";
+    ctx.fillText("INITIALIZING RECOVERY INTERFACE...", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2 + 22);
+    ctx.restore();
+  }
+}
+
+function animate(timestamp) {
+  if (lastFrameTime === null) {
+    lastFrameTime = timestamp;
+  }
+
+  const deltaTime = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+  lastFrameTime = timestamp;
+
+  update(deltaTime);
+  render(deltaTime);
+
+  requestAnimationFrame(animate);
+}
+
+// =========================================
+// 13. Event Listeners (Attached Once)
+// =========================================
+function interactAtPlayerPosition() {
+  if (gameState !== "playing") return;
+
+  const hitButton = getButtonAtPosition(player.x, player.y);
+  if (hitButton && hitButton.label) {
+    handleStepSelection(hitButton.label, hitButton);
+  } else {
+    spawnClickRipple(player.x, player.y, "rgba(0, 212, 255, 0.7)");
+  }
+}
+
+startButton.addEventListener("click", () => {
+  startButton.blur();
+  startGame();
+});
+instructionsButton.addEventListener("click", () => {
+  instructionsButton.blur();
+  showInstructionsView();
+});
+instructionsBackBtn.addEventListener("click", () => {
+  instructionsBackBtn.blur();
+  showMainMenuView();
+});
+selectLevel1Btn.addEventListener("click", () => {
+  selectLevel1Btn.blur();
+  launchFromMenu(1);
+});
+selectLevel2Btn.addEventListener("click", () => {
+  selectLevel2Btn.blur();
+  launchFromMenu(2);
+});
+muteButton.addEventListener("click", () => {
+  muteButton.blur();
+  toggleMute();
+});
+musicButton.addEventListener("click", () => {
+  musicButton.blur();
+  toggleMusic();
+});
+pauseButton.addEventListener("click", () => {
+  pauseButton.blur();
+  togglePause();
+});
+restartButton.addEventListener("click", () => {
+  restartButton.blur();
+  restartFullGame();
+});
+mainMenuButton.addEventListener("click", () => {
+  mainMenuButton.blur();
+  returnToMainMenu();
+});
+resetStatsButton.addEventListener("click", () => {
+  resetStatsButton.blur();
+  showResetConfirmation();
+});
+confirmResetBtn.addEventListener("click", () => {
+  confirmResetBtn.blur();
+  confirmResetStatistics();
+});
+cancelResetBtn.addEventListener("click", () => {
+  cancelResetBtn.blur();
+  hideResetConfirmation();
+});
+
+canvas.addEventListener("mousemove", (event) => {
+  const pos = getCanvasCoordinates(event);
+  mousePos = { x: pos.x, y: pos.y, insideCanvas: true };
+
+  if (gameState === "playing") {
+    player.x = pos.x;
+    player.y = pos.y;
+    clampPlayerToBounds();
+  }
+
+  refreshCursorHover();
+});
+
+canvas.addEventListener("mouseleave", () => {
+  mousePos.insideCanvas = false;
+  refreshCursorHover();
+});
+
+canvas.addEventListener("click", (event) => {
+  const pos = getCanvasCoordinates(event);
+  if (gameState === "playing") {
+    player.x = pos.x;
+    player.y = pos.y;
+    clampPlayerToBounds();
+  }
+
+  const hitButton = getButtonAtPosition(pos.x, pos.y);
+
+  if (!hitButton) {
+    if (gameState === "playing") {
+      spawnClickRipple(pos.x, pos.y, "rgba(0, 212, 255, 0.7)");
+    }
+    return;
+  }
+
+  if (gameState === "paused" && hitButton.id === modalSingleRect.id) {
+    togglePause();
+  } else if (gameState === "completed" && currentLevel === 1) {
+    if (hitButton.id === modalTriLeftRect.id) {
+      restartFullGame();
+    } else if (hitButton.id === modalTriMidRect.id && level2Unlocked) {
+      startLevel(2, true);
+    } else if (hitButton.id === modalTriRightRect.id) {
+      returnToMainMenu();
+    }
+  } else if (gameState === "win" || gameState === "gameover") {
+    if (hitButton.id === modalLeftRect.id) {
+      restartFullGame();
+    } else if (hitButton.id === modalRightRect.id) {
+      returnToMainMenu();
+    }
+  } else if (hitButton.label) {
+    handleStepSelection(hitButton.label, hitButton);
+  }
+});
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  keysPressed[key] = true;
+
+  if (
+    gameState === "playing" &&
+    ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
+  ) {
+    event.preventDefault();
+  }
+
+  if (event.repeat) return;
+
+  if (
+    gameState === "playing" &&
+    (key === " " || key === "enter" || key === "e")
+  ) {
+    interactAtPlayerPosition();
+  } else if (
+    (key === "p" || key === "escape") &&
+    (gameState === "playing" || gameState === "paused")
+  ) {
+    togglePause();
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  keysPressed[event.key.toLowerCase()] = false;
+});
+
+window.addEventListener("blur", () => {
+  keysPressed = {};
+});
+
+// Initialize HUD, audio controls, saved statistics, level cards, and start rendering loop
+syncAudioControls();
+syncStatsMenuDisplay();
+syncLevelSelectCards();
+syncHud();
+requestAnimationFrame(animate);

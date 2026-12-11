@@ -3,33 +3,175 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SYSTEM RESTORE</title>
-  <link rel="stylesheet" href="css/styles.css" />
+  <title>System Restore</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="top-bar">
-      <div class="brand">
-        <span class="status-dot" aria-hidden="true"></span>
-        <h1>SYSTEM RESTORE</h1>
+  <div class="game-container">
+    <!-- Top Heads-Up Display (HUD) & Controls -->
+    <header class="hud-bar" aria-label="Game Heads-Up Display">
+      <div class="hud-stats">
+        <div class="hud-brand">
+          <span id="statusLed" class="status-led" aria-hidden="true"></span>
+          <span id="hudLevel" class="hud-pill hud-pill--accent">LEVEL: --</span>
+        </div>
+        <span id="hudScore" class="hud-pill">SCORE: 0</span>
+        <span id="hudTimer" class="hud-pill hud-pill--accent">TIME: --</span>
+        <span id="hudProgress" class="hud-pill">PROGRESS: 0/0</span>
       </div>
-      <p class="subtitle">DIAGNOSTIC UNIT // BIT-01</p>
+
+      <div class="hud-controls">
+        <button id="muteButton" class="hud-btn" type="button" aria-pressed="false" title="Mute or unmute all audio">
+          Mute
+        </button>
+        <button id="musicButton" class="hud-btn" type="button" aria-pressed="true" title="Toggle background music">
+          Music: On
+        </button>
+        <button id="pauseButton" class="hud-btn" type="button" disabled>
+          Pause
+        </button>
+        <button id="restartButton" class="hud-btn hud-btn--secondary" type="button" disabled>
+          Restart Game
+        </button>
+        <button id="mainMenuButton" class="hud-btn hud-btn--secondary" type="button" disabled>
+          Main Menu
+        </button>
+      </div>
     </header>
 
-    <main class="game-stage">
+    <!-- Main 16:9 game screen sized to fit a laptop browser -->
+    <main class="screen-frame">
       <canvas
-        id="game-canvas"
-        width="800"
+        id="gameCanvas"
+        width="960"
         height="540"
-        aria-label="System Restore game canvas"
+        aria-label="System Restore game screen"
       ></canvas>
+
+      <!-- Main Menu & Instructions Overlay -->
+      <section id="startScreen" class="start-overlay" aria-label="Main Menu">
+        <!-- Main Menu Card -->
+        <div id="mainMenuView" class="menu-card">
+          <p class="system-tag">DIAGNOSTIC TERMINAL // CORE-01</p>
+          <h1 class="game-title">SYSTEM RESTORE</h1>
+          <p class="game-tagline">
+            Recover the damaged computer system by completing the correct recovery steps before time runs out.
+          </p>
+
+          <div class="menu-actions">
+            <button id="startButton" class="start-btn" type="button">
+              Start Game
+            </button>
+            <button id="instructionsButton" class="menu-secondary-btn" type="button">
+              Instructions
+            </button>
+          </div>
+
+          <!-- High Score & Lifetime Statistics Strip -->
+          <div class="menu-stats" aria-label="Player High Score and Statistics">
+            <div class="menu-stats__items">
+              <span class="menu-stat">HIGH SCORE: <strong id="menuHighScore">0</strong></span>
+              <span class="menu-stat">STEPS: <strong id="menuStepsCompleted">0</strong></span>
+              <span class="menu-stat">CORRECT / WRONG: <strong id="menuAccuracy">0 / 0</strong></span>
+            </div>
+            <button id="resetStatsButton" class="menu-reset-btn" type="button">
+              Reset Statistics
+            </button>
+          </div>
+
+          <div id="resetConfirmBox" class="reset-confirm hidden" role="alertdialog" aria-label="Confirm statistics reset">
+            <span id="resetConfirmMessage" class="reset-confirm__text">
+              Reset high score and all saved statistics?
+            </span>
+            <div class="reset-confirm__actions">
+              <button id="confirmResetBtn" class="menu-reset-btn menu-reset-btn--danger" type="button">
+                Confirm Reset
+              </button>
+              <button id="cancelResetBtn" class="menu-reset-btn" type="button">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <div class="level-select" aria-label="Level Selection">
+            <p class="section-label">LEVEL SELECTION</p>
+            <div class="level-grid">
+              <button id="selectLevel1Btn" class="level-card" type="button">
+                <span class="level-card__header">
+                  <span class="level-card__title">LEVEL 1</span>
+                  <span class="level-badge level-badge--unlocked">UNLOCKED</span>
+                </span>
+                <span class="level-card__name">System Recovery</span>
+                <span class="level-card__meta">4 Steps &bull; 60s &bull; Repair Tutorial</span>
+              </button>
+
+              <button id="selectLevel2Btn" class="level-card level-card--locked" type="button" disabled>
+                <span class="level-card__header">
+                  <span class="level-card__title">LEVEL 2</span>
+                  <span id="level2Badge" class="level-badge level-badge--locked">LOCKED</span>
+                </span>
+                <span class="level-card__name">Advanced System Recovery</span>
+                <span id="level2Meta" class="level-card__meta">Complete Level 1 to unlock</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Instructions View -->
+        <div id="instructionsView" class="menu-card menu-card--wide hidden" aria-hidden="true">
+          <p class="system-tag">RECOVERY MANUAL // SYSTEM GUIDE</p>
+          <h2 class="instructions-title">HOW TO PLAY SYSTEM RESTORE</h2>
+
+          <div class="instructions-grid">
+            <article class="info-box">
+              <h3>OBJECTIVE</h3>
+              <p>
+                Recover the damaged computer system by completing the correct recovery steps in order before the timer reaches zero.
+              </p>
+            </article>
+
+            <article class="info-box">
+              <h3>CONTROLS</h3>
+              <ul>
+                <li><strong>Arrow Keys or WASD:</strong> Move the player indicator inside the Canvas.</li>
+                <li><strong>Mouse:</strong> Select and click recovery options (or press <strong>Space / Enter</strong> at a checkpoint).</li>
+                <li><strong>P / Esc:</strong> Pause or resume the game.</li>
+              </ul>
+            </article>
+
+            <article class="info-box">
+              <h3>LEVEL 1 RULES (TUTORIAL)</h3>
+              <ul>
+                <li>Complete 4 steps in order: <strong>Scan System &rarr; Identify Errors &rarr; Select Restore Point &rarr; Restart System</strong>.</li>
+                <li>Time limit: <strong>60 seconds</strong> &bull; Reward: <strong>+100 pts</strong> per step.</li>
+                <li>Finish Level 1 to unlock Level 2.</li>
+              </ul>
+            </article>
+
+            <article class="info-box info-box--danger">
+              <h3>LEVEL 2 RULES (CYBER CHALLENGE)</h3>
+              <ul>
+                <li>Complete 5 steps in order (adds <strong>Verify System Files</strong> before Restart).</li>
+                <li>Time limit: <strong>90 seconds</strong> &bull; <strong>+150 pts</strong> right, <strong>-50 pts</strong> wrong.</li>
+                <li>Dodge moving red hazards around the computer (<strong>-25 pts</strong> on hit).</li>
+              </ul>
+            </article>
+          </div>
+
+          <button id="instructionsBackBtn" class="menu-secondary-btn" type="button">
+            Back to Main Menu
+          </button>
+        </div>
+      </section>
     </main>
 
-    <footer class="controls-hint">
-      <span>Move: WASD / Arrow Keys</span>
-      <span>Pause: P</span>
-      <span>Restart: R</span>
+    <!-- Bottom footer status & hint -->
+    <footer class="hud-footer">
+      <span id="systemStatus">STATUS: STANDBY</span>
+      <span id="footerHint">CLICK START GAME OR SELECT A LEVEL</span>
     </footer>
   </div>
+
+  <script src="script.js"></script>
 </body>
 </html>
