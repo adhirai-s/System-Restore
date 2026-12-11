@@ -255,7 +255,7 @@ let isAllMuted = false;
 let isMusicMuted = false;
 let musicIntervalId = null;
 let musicStepIndex = 0;
-let activeSfxOscillators = [];
+let activeAudioOscillators = [];
 let lastSfxTimeMs = 0;
 
 function initAudio() {
@@ -276,7 +276,7 @@ function initAudio() {
       masterGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.85, audioCtx.currentTime);
 
       sfxGainNode = audioCtx.createGain();
-      sfxGainNode.gain.setValueAtTime(0.24, audioCtx.currentTime);
+      sfxGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.24, audioCtx.currentTime);
 
       // Soft low-pass filter keeps background cyber-tech music gentle and warm
       musicFilterNode = audioCtx.createBiquadFilter();
@@ -295,7 +295,11 @@ function initAudio() {
       masterGainNode.connect(audioCtx.destination);
     }
 
-    if (audioCtx.state === "suspended") {
+    if (isAllMuted) {
+      if (audioCtx.state === "running") {
+        audioCtx.suspend().catch(() => {});
+      }
+    } else if (audioCtx.state === "suspended") {
       audioCtx.resume().catch(() => {});
     }
   } catch {
@@ -303,21 +307,32 @@ function initAudio() {
   }
 }
 
-function stopActiveSfx() {
+function stopAllAudioNodes(filterFn = null) {
   if (!audioCtx) return;
 
   const now = audioCtx.currentTime;
-  activeSfxOscillators.forEach(({ osc, gain }) => {
+  const remaining = [];
+
+  activeAudioOscillators.forEach((entry) => {
+    if (filterFn && !filterFn(entry)) {
+      remaining.push(entry);
+      return;
+    }
+
     try {
-      gain.gain.cancelScheduledValues(now);
-      gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
-      osc.stop(now + 0.03);
+      entry.gain.gain.cancelScheduledValues(0);
+      entry.gain.gain.setValueAtTime(0.0001, now);
+      entry.osc.stop(now + 0.01);
     } catch {
       // Oscillator already stopped
     }
   });
-  activeSfxOscillators = [];
+
+  activeAudioOscillators = remaining;
+}
+
+function stopActiveSfx() {
+  stopAllAudioNodes((entry) => entry.isSfx);
 }
 
 function playTone(
@@ -329,7 +344,8 @@ function playTone(
   targetNode = sfxGainNode,
   isSfx = true
 ) {
-  if (!hasGameStarted || isAllMuted || !audioCtx || !targetNode) return;
+  if (isAllMuted || !audioCtx || !targetNode) return;
+  if (!isSfx && (!hasGameStarted || isMusicMuted || gameState !== "playing")) return;
 
   try {
     const startTime = audioCtx.currentTime + delay;
@@ -349,25 +365,31 @@ function playTone(
     osc.start(startTime);
     osc.stop(startTime + duration + 0.02);
 
-    if (isSfx) {
-      const entry = { osc, gain: noteGain };
-      activeSfxOscillators.push(entry);
-      osc.onended = () => {
-        activeSfxOscillators = activeSfxOscillators.filter((item) => item !== entry);
-      };
-    }
+    const entry = { osc, gain: noteGain, isSfx };
+    activeAudioOscillators.push(entry);
+    osc.onended = () => {
+      activeAudioOscillators = activeAudioOscillators.filter((item) => item !== entry);
+    };
   } catch {
     // Ignore transient audio playback errors so gameplay is never blocked
   }
 }
 
-function canTriggerSfx(cooldownMs = 70) {
-  if (!hasGameStarted || isAllMuted) return false;
+function canTriggerSfx(cooldownMs = 70, requireGameStarted = true) {
+  if (isAllMuted) return false;
+  if (requireGameStarted && !hasGameStarted) return false;
   const nowMs = performance.now();
   if (nowMs - lastSfxTimeMs < cooldownMs) return false;
   lastSfxTimeMs = nowMs;
   stopActiveSfx();
   return true;
+}
+
+function playButtonClickSound() {
+  if (isAllMuted) return;
+  initAudio();
+  if (!canTriggerSfx(35, false)) return;
+  playTone(760, 0.055, "sine", 0.16, 0, sfxGainNode, true);
 }
 
 function playCorrectSound() {
@@ -459,16 +481,28 @@ function syncAudioControls() {
 function toggleMute() {
   isAllMuted = !isAllMuted;
 
-  if (audioCtx && masterGainNode) {
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
+  if (isAllMuted) {
+    stopMusicLoop();
+    stopAllAudioNodes();
+    if (audioCtx) {
+      const now = audioCtx.currentTime;
+      if (masterGainNode) masterGainNode.gain.setValueAtTime(0, now);
+      if (sfxGainNode) sfxGainNode.gain.setValueAtTime(0, now);
+      if (musicGainNode) musicGainNode.gain.setValueAtTime(0, now);
+      if (audioCtx.state === "running") {
+        audioCtx.suspend().catch(() => {});
+      }
     }
-    masterGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.85, audioCtx.currentTime);
-    if (isAllMuted) {
-      stopActiveSfx();
-      stopMusicLoop();
-    } else if (hasGameStarted && gameState === "playing" && !isMusicMuted) {
-      startMusicLoop();
+  } else {
+    initAudio();
+    if (audioCtx) {
+      const now = audioCtx.currentTime;
+      if (masterGainNode) masterGainNode.gain.setValueAtTime(0.85, now);
+      if (sfxGainNode) sfxGainNode.gain.setValueAtTime(0.24, now);
+      if (hasGameStarted && gameState === "playing" && !isMusicMuted) {
+        startMusicLoop();
+      }
+      playButtonClickSound();
     }
   }
 
@@ -478,12 +512,15 @@ function toggleMute() {
 function toggleMusic() {
   isMusicMuted = !isMusicMuted;
 
+  if (!isAllMuted) {
+    initAudio();
+    playButtonClickSound();
+  }
+
   if (audioCtx && musicGainNode) {
-    if (audioCtx.state === "suspended") {
-      audioCtx.resume().catch(() => {});
-    }
     if (isMusicMuted || isAllMuted) {
       stopMusicLoop();
+      stopAllAudioNodes((entry) => !entry.isSfx);
     } else if (hasGameStarted && gameState === "playing") {
       startMusicLoop();
     }
@@ -2911,22 +2948,27 @@ function interactAtPlayerPosition() {
 
 startButton.addEventListener("click", () => {
   startButton.blur();
+  playButtonClickSound();
   startGame();
 });
 instructionsButton.addEventListener("click", () => {
   instructionsButton.blur();
+  playButtonClickSound();
   showInstructionsView();
 });
 instructionsBackBtn.addEventListener("click", () => {
   instructionsBackBtn.blur();
+  playButtonClickSound();
   showMainMenuView();
 });
 selectLevel1Btn.addEventListener("click", () => {
   selectLevel1Btn.blur();
+  playButtonClickSound();
   launchFromMenu(1);
 });
 selectLevel2Btn.addEventListener("click", () => {
   selectLevel2Btn.blur();
+  playButtonClickSound();
   launchFromMenu(2);
 });
 muteButton.addEventListener("click", () => {
@@ -2939,26 +2981,32 @@ musicButton.addEventListener("click", () => {
 });
 pauseButton.addEventListener("click", () => {
   pauseButton.blur();
+  playButtonClickSound();
   togglePause();
 });
 restartButton.addEventListener("click", () => {
   restartButton.blur();
+  playButtonClickSound();
   restartFullGame();
 });
 mainMenuButton.addEventListener("click", () => {
   mainMenuButton.blur();
   returnToMainMenu();
+  playButtonClickSound();
 });
 resetStatsButton.addEventListener("click", () => {
   resetStatsButton.blur();
+  playButtonClickSound();
   showResetConfirmation();
 });
 confirmResetBtn.addEventListener("click", () => {
   confirmResetBtn.blur();
+  playButtonClickSound();
   confirmResetStatistics();
 });
 cancelResetBtn.addEventListener("click", () => {
   cancelResetBtn.blur();
+  playButtonClickSound();
   hideResetConfirmation();
 });
 
@@ -2998,20 +3046,26 @@ canvas.addEventListener("click", (event) => {
   }
 
   if (gameState === "paused" && hitButton.id === modalSingleRect.id) {
+    playButtonClickSound();
     togglePause();
   } else if (gameState === "completed" && currentLevel === 1) {
     if (hitButton.id === modalTriLeftRect.id) {
+      playButtonClickSound();
       restartFullGame();
     } else if (hitButton.id === modalTriMidRect.id && level2Unlocked) {
+      playButtonClickSound();
       startLevel(2, true);
     } else if (hitButton.id === modalTriRightRect.id) {
       returnToMainMenu();
+      playButtonClickSound();
     }
   } else if (gameState === "win" || gameState === "gameover") {
     if (hitButton.id === modalLeftRect.id) {
+      playButtonClickSound();
       restartFullGame();
     } else if (hitButton.id === modalRightRect.id) {
       returnToMainMenu();
+      playButtonClickSound();
     }
   } else if (hitButton.label) {
     handleStepSelection(hitButton.label, hitButton);
