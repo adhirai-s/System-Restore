@@ -2,7 +2,7 @@
 // 1. Canvas & DOM Setup
 // =========================================
 const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
+const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
 
 const startScreen = document.getElementById("startScreen");
 const mainMenuView = document.getElementById("mainMenuView");
@@ -49,8 +49,75 @@ const hudProgress = document.getElementById("hudProgress");
 const systemStatus = document.getElementById("systemStatus");
 const footerHint = document.getElementById("footerHint");
 
-const CANVAS_WIDTH = canvas.width;
-const CANVAS_HEIGHT = canvas.height;
+const CANVAS_WIDTH = canvas && canvas.width ? canvas.width : 960;
+const CANVAS_HEIGHT = canvas && canvas.height ? canvas.height : 540;
+const VALID_GAME_STATES = new Set([
+  "start",
+  "playing",
+  "paused",
+  "restarting",
+  "completed",
+  "win",
+  "gameover"
+]);
+
+function safeSetText(el, text) {
+  if (el) el.textContent = text;
+}
+
+function safeToggleClass(el, className, force) {
+  if (!el || !el.classList) return;
+  if (typeof force === "boolean") {
+    el.classList.toggle(className, force);
+  } else {
+    el.classList.toggle(className);
+  }
+}
+
+function safeAddClass(el, ...classes) {
+  if (el && el.classList) el.classList.add(...classes);
+}
+
+function safeRemoveClass(el, ...classes) {
+  if (el && el.classList) el.classList.remove(...classes);
+}
+
+function safeSetAttr(el, name, value) {
+  if (el) el.setAttribute(name, value);
+}
+
+function safeRemoveAttr(el, name) {
+  if (el) el.removeAttribute(name);
+}
+
+function bindClick(el, handler) {
+  if (el) el.addEventListener("click", handler);
+}
+
+function showFriendlyNotice(message, isCanvasError = false) {
+  safeSetText(footerHint, message);
+  if (gameState === "playing" || gameState === "paused") {
+    feedbackMessage = message;
+    feedbackType = isCanvasError ? "error" : "info";
+  }
+}
+
+function getLevelConfig(level = currentLevel) {
+  return LEVEL_CONFIGS[level] || LEVEL_CONFIGS[1];
+}
+
+let animationFrameId = null;
+let isMenuExiting = false;
+let lastActionTimestamp = 0;
+
+function isRapidActionBlocked(cooldownMs = 160) {
+  const now = performance.now();
+  if (now - lastActionTimestamp < cooldownMs) {
+    return true;
+  }
+  lastActionTimestamp = now;
+  return false;
+}
 
 // =========================================
 // 2. Level Configurations & Constants
@@ -496,7 +563,13 @@ function playGameOverSound() {
 
 function startMusicLoop() {
   if (!hasGameStarted || isAllMuted || isMusicMuted || gameState !== "playing") return;
-  if (!audioCtx || !musicFilterNode || !musicGainNode || musicIntervalId !== null) return;
+  if (!audioCtx || !musicFilterNode || !musicGainNode) return;
+
+  // Ensure no duplicate background timer interval can exist
+  if (musicIntervalId !== null) {
+    clearInterval(musicIntervalId);
+    musicIntervalId = null;
+  }
 
   musicGainNode.gain.setValueAtTime(0.055, audioCtx.currentTime);
 
@@ -529,27 +602,33 @@ function syncAudioControls() {
   const musicActive = !isMusicMuted && !isAllMuted;
   const sfxActive = !isSfxMuted && !isAllMuted;
 
-  musicButton.setAttribute("aria-pressed", String(!isMusicMuted));
-  musicButton.classList.toggle("hud-btn--muted", !musicActive);
-  musicStateBadge.textContent = isMusicMuted ? "OFF" : isAllMuted ? "MUTED" : "ON";
-  musicStateBadge.className = `audio-badge ${
-    musicActive ? "audio-badge--on" : "audio-badge--off"
-  }`;
+  safeSetAttr(musicButton, "aria-pressed", String(!isMusicMuted));
+  safeToggleClass(musicButton, "hud-btn--muted", !musicActive);
+  safeSetText(musicStateBadge, isMusicMuted ? "OFF" : isAllMuted ? "MUTED" : "ON");
+  if (musicStateBadge) {
+    musicStateBadge.className = `audio-badge ${
+      musicActive ? "audio-badge--on" : "audio-badge--off"
+    }`;
+  }
 
-  sfxButton.setAttribute("aria-pressed", String(!isSfxMuted));
-  sfxButton.classList.toggle("hud-btn--muted", !sfxActive);
-  sfxStateBadge.textContent = isSfxMuted ? "OFF" : isAllMuted ? "MUTED" : "ON";
-  sfxStateBadge.className = `audio-badge ${
-    sfxActive ? "audio-badge--on" : "audio-badge--off"
-  }`;
+  safeSetAttr(sfxButton, "aria-pressed", String(!isSfxMuted));
+  safeToggleClass(sfxButton, "hud-btn--muted", !sfxActive);
+  safeSetText(sfxStateBadge, isSfxMuted ? "OFF" : isAllMuted ? "MUTED" : "ON");
+  if (sfxStateBadge) {
+    sfxStateBadge.className = `audio-badge ${
+      sfxActive ? "audio-badge--on" : "audio-badge--off"
+    }`;
+  }
 
-  muteButton.setAttribute("aria-pressed", String(isAllMuted));
-  muteButton.classList.toggle("hud-btn--muted", false);
-  muteButton.classList.toggle("audio-btn--mute-active", isAllMuted);
-  muteStateBadge.textContent = isAllMuted ? "ON" : "OFF";
-  muteStateBadge.className = `audio-badge ${
-    isAllMuted ? "audio-badge--muted-alert" : "audio-badge--off"
-  }`;
+  safeSetAttr(muteButton, "aria-pressed", String(isAllMuted));
+  safeToggleClass(muteButton, "hud-btn--muted", false);
+  safeToggleClass(muteButton, "audio-btn--mute-active", isAllMuted);
+  safeSetText(muteStateBadge, isAllMuted ? "ON" : "OFF");
+  if (muteStateBadge) {
+    muteStateBadge.className = `audio-badge ${
+      isAllMuted ? "audio-badge--muted-alert" : "audio-badge--off"
+    }`;
+  }
 }
 
 function toggleMute() {
@@ -578,6 +657,8 @@ function toggleMute() {
         startMusicLoop();
       }
       playButtonClickSound();
+    } else if (typeof showFriendlyNotice === "function") {
+      showFriendlyNotice("Audio playback is unavailable in this browser.");
     }
   }
 
@@ -600,6 +681,8 @@ function toggleMusic() {
     } else if (hasGameStarted && gameState === "playing") {
       startMusicLoop();
     }
+  } else if (!isAllMuted && !audioCtx && typeof showFriendlyNotice === "function") {
+    showFriendlyNotice("Audio playback is unavailable in this browser.");
   }
 
   syncAudioControls();
@@ -618,6 +701,8 @@ function toggleSfx() {
     initAudio();
     if (audioCtx && sfxGainNode) {
       sfxGainNode.gain.setValueAtTime(0.24, audioCtx.currentTime);
+    } else if (!isAllMuted && !audioCtx && typeof showFriendlyNotice === "function") {
+      showFriendlyNotice("Audio playback is unavailable in this browser.");
     }
     playButtonClickSound();
   }
@@ -658,45 +743,57 @@ function formatDigitalClock(totalSeconds) {
 }
 
 function syncHud() {
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
   const isStart = gameState === "start";
   const isActiveRun = gameState === "playing" || gameState === "paused";
-  const displaySeconds = Math.ceil(timeLeft);
+  const displaySeconds = Math.max(0, Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0));
 
-  hudLevel.textContent = isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`;
-  hudScore.textContent = `SCORE: ${score}`;
-  hudTimer.textContent = isStart ? "--:--" : formatDigitalClock(timeLeft);
-  hudProgress.textContent = isStart
-    ? "PROGRESS: 0/0"
-    : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
+  safeSetText(
+    hudLevel,
+    isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`
+  );
+  safeSetText(hudScore, `SCORE: ${score}`);
+  safeSetText(hudTimer, isStart ? "--:--" : formatDigitalClock(displaySeconds));
+  safeSetText(
+    hudProgress,
+    isStart
+      ? "PROGRESS: 0/0"
+      : `PROGRESS: ${currentStepIndex}/${config.steps.length}`
+  );
 
   if (scoreDeltaTimer <= 0 || isStart) {
-    hudScoreDelta.classList.add("hidden");
-    hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
+    safeAddClass(hudScoreDelta, "hidden");
+    safeRemoveClass(hudScorePanel, "hud-score-panel--gain", "hud-score-panel--loss");
   }
 
   const isPaused = gameState === "paused";
   const isLowTime = isActiveRun && !isPaused && displaySeconds <= 15;
   const isUrgentTime = isActiveRun && !isPaused && displaySeconds <= 10;
 
-  hudTimerPanel.classList.toggle("hud-timer-panel--paused", isPaused);
-  hudTimerPanel.classList.toggle("hud-timer-panel--warning", isLowTime);
-  hudTimerPanel.classList.toggle("hud-timer-panel--urgent", isUrgentTime);
+  safeToggleClass(hudTimerPanel, "hud-timer-panel--paused", isPaused);
+  safeToggleClass(hudTimerPanel, "hud-timer-panel--warning", isLowTime);
+  safeToggleClass(hudTimerPanel, "hud-timer-panel--urgent", isUrgentTime);
 
   const isConfirmOpen =
     restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden");
-  pauseButton.disabled = !isActiveRun || isConfirmOpen;
-  pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
-  restartButton.disabled = isStart || isConfirmOpen;
-  mainMenuButton.disabled = isStart;
+  if (pauseButton) {
+    pauseButton.disabled = !isActiveRun || isConfirmOpen;
+    pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
+  }
+  if (restartButton) {
+    restartButton.disabled = isStart || isConfirmOpen || gameState === "restarting";
+  }
+  if (mainMenuButton) {
+    mainMenuButton.disabled = isStart;
+  }
 
-  statusLed.classList.remove("paused", "danger", "success");
+  safeRemoveClass(statusLed, "paused", "danger", "success");
   if (gameState === "paused") {
-    statusLed.classList.add("paused");
+    safeAddClass(statusLed, "paused");
   } else if (gameState === "gameover") {
-    statusLed.classList.add("danger");
+    safeAddClass(statusLed, "danger");
   } else if (gameState === "completed" || gameState === "win") {
-    statusLed.classList.add("success");
+    safeAddClass(statusLed, "success");
   }
 }
 
@@ -812,22 +909,34 @@ function triggerScoreChange(delta) {
   scoreDeltaTimer = 1.35;
 
   const isGain = delta > 0;
-  hudScoreDelta.textContent = isGain ? `+${delta}` : `${delta}`;
-  hudScoreDelta.classList.remove("hidden", "hud-score__delta--gain", "hud-score__delta--loss");
-  hudScoreDelta.classList.add(isGain ? "hud-score__delta--gain" : "hud-score__delta--loss");
+  safeSetText(hudScoreDelta, isGain ? `+${delta}` : `${delta}`);
+  safeRemoveClass(hudScoreDelta, "hidden", "hud-score__delta--gain", "hud-score__delta--loss");
+  safeAddClass(hudScoreDelta, isGain ? "hud-score__delta--gain" : "hud-score__delta--loss");
 
-  hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
-  void hudScorePanel.offsetWidth;
-  hudScorePanel.classList.add(isGain ? "hud-score-panel--gain" : "hud-score-panel--loss");
+  safeRemoveClass(hudScorePanel, "hud-score-panel--gain", "hud-score-panel--loss");
+  if (hudScorePanel) {
+    void hudScorePanel.offsetWidth;
+  }
+  safeAddClass(hudScorePanel, isGain ? "hud-score-panel--gain" : "hud-score-panel--loss");
 }
 
 function startLevel(levelNumber, keepScore = false) {
+  if (!LEVEL_CONFIGS[levelNumber]) {
+    showFriendlyNotice("Requested level was not found. Starting Level 1 instead.", true);
+    levelNumber = 1;
+    keepScore = false;
+  }
   if (levelNumber === 2 && !level2Unlocked) {
+    showFriendlyNotice("Level 2 is locked! Complete Level 1 first to unlock it.");
+    return;
+  }
+  if (!canvas || !ctx) {
+    showFriendlyNotice("Unable to start gameplay because the game canvas is missing.", true);
     return;
   }
 
   hideRestartConfirmation();
-  const config = LEVEL_CONFIGS[levelNumber];
+  const config = getLevelConfig(levelNumber);
   currentLevel = levelNumber;
   gameState = "playing";
 
@@ -879,15 +988,15 @@ function startLevel(levelNumber, keepScore = false) {
     player.y = 260;
     hazards = createLevel2Hazards();
     feedbackMessage = "Move with WASD/Arrows or Mouse! Dodge hazards & activate checkpoints.";
-    systemStatus.textContent = "STATUS: LEVEL 2 // CYBER CHALLENGE";
-    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+    safeSetText(systemStatus, "STATUS: LEVEL 2 // CYBER CHALLENGE");
+    safeSetText(footerHint, "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P");
   } else {
     player.x = 636;
     player.y = 250;
     hazards = [];
     feedbackMessage = `Repair Tutorial: Select "${config.steps[0]}" first, then follow Steps 2 to 4 in order.`;
-    systemStatus.textContent = "STATUS: LEVEL 1 // REPAIR TUTORIAL";
-    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+    safeSetText(systemStatus, "STATUS: LEVEL 1 // REPAIR TUTORIAL");
+    safeSetText(footerHint, "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P");
   }
 
   feedbackType = "info";
@@ -908,17 +1017,20 @@ function resetRunStats() {
 }
 
 function syncStatsMenuDisplay() {
-  menuHighScore.textContent = String(stats.highScore);
-  menuStepsCompleted.textContent = String(stats.totalStepsCompleted);
-  menuAccuracy.textContent = `${stats.totalCorrectSelections} / ${stats.totalIncorrectSelections}`;
+  safeSetText(menuHighScore, String(stats.highScore));
+  safeSetText(menuStepsCompleted, String(stats.totalStepsCompleted));
+  safeSetText(
+    menuAccuracy,
+    `${stats.totalCorrectSelections} / ${stats.totalIncorrectSelections}`
+  );
 }
 
 function showResetConfirmation() {
-  resetConfirmBox.classList.remove("hidden");
+  safeRemoveClass(resetConfirmBox, "hidden");
 }
 
 function hideResetConfirmation() {
-  resetConfirmBox.classList.add("hidden");
+  safeAddClass(resetConfirmBox, "hidden");
 }
 
 function confirmResetStatistics() {
@@ -927,46 +1039,57 @@ function confirmResetStatistics() {
   saveStats();
   syncStatsMenuDisplay();
   hideResetConfirmation();
-  footerHint.textContent = "STATISTICS RESET TO ZERO";
+  safeSetText(footerHint, "STATISTICS RESET TO ZERO");
 }
 
 function syncLevelSelectCards() {
-  selectLevel2Btn.disabled = !level2Unlocked;
-  selectLevel2Btn.classList.toggle("level-card--locked", !level2Unlocked);
+  if (selectLevel2Btn) {
+    selectLevel2Btn.disabled = !level2Unlocked;
+    safeToggleClass(selectLevel2Btn, "level-card--locked", !level2Unlocked);
+  }
 
   if (level2Unlocked) {
-    level2Badge.textContent = "UNLOCKED";
-    level2Badge.classList.remove("level-badge--locked");
-    level2Badge.classList.add("level-badge--unlocked");
-    level2Meta.textContent = "5 Steps • 90s • Moving Hazards";
+    safeSetText(level2Badge, "UNLOCKED");
+    safeRemoveClass(level2Badge, "level-badge--locked");
+    safeAddClass(level2Badge, "level-badge--unlocked");
+    safeSetText(level2Meta, "5 Steps • 90s • Moving Hazards");
   } else {
-    level2Badge.textContent = "LOCKED";
-    level2Badge.classList.remove("level-badge--unlocked");
-    level2Badge.classList.add("level-badge--locked");
-    level2Meta.textContent = "Complete Level 1 to unlock";
+    safeSetText(level2Badge, "LOCKED");
+    safeRemoveClass(level2Badge, "level-badge--unlocked");
+    safeAddClass(level2Badge, "level-badge--locked");
+    safeSetText(level2Meta, "Complete Level 1 to unlock");
   }
 }
 
 function showMainMenuView() {
-  mainMenuView.classList.remove("hidden");
-  mainMenuView.removeAttribute("aria-hidden");
-  instructionsView.classList.add("hidden");
-  instructionsView.setAttribute("aria-hidden", "true");
+  safeRemoveClass(mainMenuView, "hidden");
+  safeRemoveAttr(mainMenuView, "aria-hidden");
+  safeAddClass(instructionsView, "hidden");
+  safeSetAttr(instructionsView, "aria-hidden", "true");
   hideResetConfirmation();
   syncStatsMenuDisplay();
   syncLevelSelectCards();
 }
 
 function showInstructionsView() {
-  mainMenuView.classList.add("hidden");
-  mainMenuView.setAttribute("aria-hidden", "true");
-  instructionsView.classList.remove("hidden");
-  instructionsView.setAttribute("aria-hidden", "false");
+  safeAddClass(mainMenuView, "hidden");
+  safeSetAttr(mainMenuView, "aria-hidden", "true");
+  safeRemoveClass(instructionsView, "hidden");
+  safeSetAttr(instructionsView, "aria-hidden", "false");
 }
 
 function launchFromMenu(levelNumber) {
-  if (levelNumber === 2 && !level2Unlocked) return;
+  if (isMenuExiting || gameState !== "start") return;
+  if (levelNumber === 2 && !level2Unlocked) {
+    showFriendlyNotice("Level 2 is locked! Complete Level 1 first to unlock it.");
+    return;
+  }
+  if (!canvas || !ctx) {
+    showFriendlyNotice("Cannot start game: canvas display is unavailable.", true);
+    return;
+  }
 
+  isMenuExiting = true;
   hasGameStarted = true;
   hideResetConfirmation();
 
@@ -975,12 +1098,13 @@ function launchFromMenu(levelNumber) {
     menuHideTimeoutId = null;
   }
 
-  startScreen.classList.add("start-overlay--exiting");
-  startScreen.setAttribute("aria-hidden", "true");
+  safeAddClass(startScreen, "start-overlay--exiting");
+  safeSetAttr(startScreen, "aria-hidden", "true");
   menuHideTimeoutId = window.setTimeout(() => {
-    startScreen.classList.add("hidden");
-    startScreen.style.display = "none";
+    safeAddClass(startScreen, "hidden");
+    if (startScreen) startScreen.style.display = "none";
     menuHideTimeoutId = null;
+    isMenuExiting = false;
   }, 240);
 
   initAudio();
@@ -989,6 +1113,7 @@ function launchFromMenu(levelNumber) {
 }
 
 function restartFullGame() {
+  if (isRapidActionBlocked(180)) return;
   level2Unlocked = false;
   syncLevelSelectCards();
   resetRunStats();
@@ -996,7 +1121,8 @@ function restartFullGame() {
 }
 
 function restartCurrentLevel() {
-  const targetLevel = currentLevel;
+  if (isRapidActionBlocked(180)) return;
+  const targetLevel = LEVEL_CONFIGS[currentLevel] ? currentLevel : 1;
   score = targetLevel === 1 ? 0 : levelStartScore;
   if (levelStartRunStats) {
     runStats = { ...levelStartRunStats };
@@ -1008,14 +1134,23 @@ function restartCurrentLevel() {
 
 function hideRestartConfirmation() {
   if (!restartConfirmOverlay) return;
-  restartConfirmOverlay.classList.add("hidden");
-  restartConfirmOverlay.setAttribute("aria-hidden", "true");
+  safeAddClass(restartConfirmOverlay, "hidden");
+  safeSetAttr(restartConfirmOverlay, "aria-hidden", "true");
   restartReturnState = null;
 }
 
 function openRestartConfirmation() {
-  if (gameState === "start") return;
-  if (!restartConfirmOverlay.classList.contains("hidden")) return;
+  if (gameState === "start") {
+    showFriendlyNotice("Start a level first before restarting.");
+    return;
+  }
+  if (gameState === "restarting") {
+    showFriendlyNotice("System reboot is completing — please wait a moment.");
+    return;
+  }
+  if (!restartConfirmOverlay || !restartConfirmOverlay.classList.contains("hidden")) {
+    return;
+  }
 
   restartReturnState = gameState;
   if (gameState === "playing") {
@@ -1023,23 +1158,25 @@ function openRestartConfirmation() {
     keysPressed = {};
     hoveredButtonId = null;
     stopMusicLoop();
-    systemStatus.textContent = `STATUS: LEVEL ${currentLevel} // CONFIRM RESTART`;
-    footerHint.textContent = "CONFIRM RESTART OR CLICK CANCEL TO CONTINUE";
+    safeSetText(systemStatus, `STATUS: LEVEL ${currentLevel} // CONFIRM RESTART`);
+    safeSetText(footerHint, "CONFIRM RESTART OR CLICK CANCEL TO CONTINUE");
   }
 
-  restartConfirmMessage.textContent =
+  safeSetText(
+    restartConfirmMessage,
     currentLevel === 2
       ? "Restart Level 2 from the beginning? Timer (90s), player position, recovery progress, and Level 2 score will reset."
-      : "Restart Level 1 from the beginning? Timer (60s), player position, recovery progress, and score will reset.";
+      : "Restart Level 1 from the beginning? Timer (60s), player position, recovery progress, and score will reset."
+  );
 
-  restartConfirmOverlay.classList.remove("hidden");
-  restartConfirmOverlay.setAttribute("aria-hidden", "false");
+  safeRemoveClass(restartConfirmOverlay, "hidden");
+  safeSetAttr(restartConfirmOverlay, "aria-hidden", "false");
   refreshCursorHover();
   syncHud();
 }
 
 function cancelRestartConfirmation() {
-  if (restartConfirmOverlay.classList.contains("hidden")) return;
+  if (!restartConfirmOverlay || restartConfirmOverlay.classList.contains("hidden")) return;
 
   const priorState = restartReturnState;
   hideRestartConfirmation();
@@ -1048,13 +1185,18 @@ function cancelRestartConfirmation() {
     gameState = "playing";
     keysPressed = {};
     lastFrameTime = null;
-    systemStatus.textContent =
+    safeSetText(
+      systemStatus,
       currentLevel === 2
         ? "STATUS: LEVEL 2 // CYBER CHALLENGE"
-        : "STATUS: LEVEL 1 // REPAIR TUTORIAL";
-    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+        : "STATUS: LEVEL 1 // REPAIR TUTORIAL"
+    );
+    safeSetText(
+      footerHint,
+      "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P"
+    );
     startMusicLoop();
-  } else if (priorState) {
+  } else if (priorState && VALID_GAME_STATES.has(priorState)) {
     gameState = priorState;
   }
 
@@ -1063,6 +1205,7 @@ function cancelRestartConfirmation() {
 }
 
 function confirmRestartLevel() {
+  if (!restartConfirmOverlay || restartConfirmOverlay.classList.contains("hidden")) return;
   hideRestartConfirmation();
   restartCurrentLevel();
 }
@@ -1080,6 +1223,7 @@ function returnToMainMenu() {
     window.clearTimeout(menuHideTimeoutId);
     menuHideTimeoutId = null;
   }
+  isMenuExiting = false;
 
   gameState = "start";
   currentLevel = 1;
@@ -1095,13 +1239,13 @@ function returnToMainMenu() {
   playerTrail = [];
   hazards = [];
 
-  startScreen.classList.remove("hidden", "start-overlay--exiting");
-  startScreen.style.display = "flex";
-  startScreen.setAttribute("aria-hidden", "false");
+  safeRemoveClass(startScreen, "hidden", "start-overlay--exiting");
+  if (startScreen) startScreen.style.display = "flex";
+  safeSetAttr(startScreen, "aria-hidden", "false");
   showMainMenuView();
 
-  systemStatus.textContent = "STATUS: STANDBY";
-  footerHint.textContent = "CLICK START GAME OR SELECT A LEVEL";
+  safeSetText(systemStatus, "STATUS: STANDBY");
+  safeSetText(footerHint, "CLICK START GAME OR SELECT A LEVEL");
   syncHud();
   refreshCursorHover();
 }
@@ -1110,13 +1254,19 @@ function togglePause() {
   if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
     return;
   }
+  if (gameState !== "playing" && gameState !== "paused") {
+    showFriendlyNotice("Pause is only available while a level is active.");
+    return;
+  }
+  if (isRapidActionBlocked(150)) return;
+
   if (gameState === "playing") {
     gameState = "paused";
     keysPressed = {};
     hoveredButtonId = null;
     stopMusicLoop();
-    systemStatus.textContent = `STATUS: LEVEL ${currentLevel} PAUSED`;
-    footerHint.textContent = "PAUSED - CLICK RESUME, RESTART, OR PRESS P / ESC";
+    safeSetText(systemStatus, `STATUS: LEVEL ${currentLevel} PAUSED`);
+    safeSetText(footerHint, "PAUSED - CLICK RESUME, RESTART, OR PRESS P / ESC");
     syncHud();
     refreshCursorHover();
   } else if (gameState === "paused") {
@@ -1124,14 +1274,16 @@ function togglePause() {
     keysPressed = {};
     lastFrameTime = null;
     hoveredButtonId = null;
-    systemStatus.textContent =
+    safeSetText(
+      systemStatus,
       currentLevel === 2
         ? "STATUS: LEVEL 2 // CYBER CHALLENGE"
-        : "STATUS: LEVEL 1 // REPAIR TUTORIAL";
-    footerHint.textContent =
-      currentLevel === 2
-        ? "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P"
-        : "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+        : "STATUS: LEVEL 1 // REPAIR TUTORIAL"
+    );
+    safeSetText(
+      footerHint,
+      "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P"
+    );
     syncHud();
     refreshCursorHover();
     startMusicLoop();
@@ -1179,8 +1331,9 @@ function finishLevelAfterRestart() {
   hoveredButtonId = null;
   endOverlayFade = 0;
 
+  const activeConfig = getLevelConfig();
   const elapsed = Number(
-    Math.max(0, LEVEL_CONFIGS[currentLevel].timeLimit - timeLeft).toFixed(1)
+    Math.max(0, activeConfig.timeLimit - timeLeft).toFixed(1)
   );
 
   if (score > stats.highScore) {
@@ -1201,8 +1354,8 @@ function finishLevelAfterRestart() {
     syncStatsMenuDisplay();
     playLevelCompleteSound(false);
     feedbackMessage = "SYSTEM RESTORED! Level 1 complete — Level 2 is now unlocked!";
-    systemStatus.textContent = "STATUS: LEVEL 1 COMPLETED";
-    footerHint.textContent = "CLICK START LEVEL 2 TO CONTINUE";
+    safeSetText(systemStatus, "STATUS: LEVEL 1 COMPLETED");
+    safeSetText(footerHint, "CLICK START LEVEL 2 TO CONTINUE");
   } else {
     runStats.level2TimeTaken = elapsed;
     if (stats.bestLevel2Time === null || elapsed < stats.bestLevel2Time) {
@@ -1214,8 +1367,8 @@ function finishLevelAfterRestart() {
     syncStatsMenuDisplay();
     playLevelCompleteSound(true);
     feedbackMessage = `SYSTEM RESTORED! Both recovery levels completed! Final Score: ${score}`;
-    systemStatus.textContent = "STATUS: ALL SYSTEMS RESTORED (WIN)";
-    footerHint.textContent = "YOU WIN! CLICK PLAY AGAIN OR MAIN MENU";
+    safeSetText(systemStatus, "STATUS: ALL SYSTEMS RESTORED (WIN)");
+    safeSetText(footerHint, "YOU WIN! CLICK PLAY AGAIN OR MAIN MENU");
   }
 
   feedbackType = "success";
@@ -1224,16 +1377,20 @@ function finishLevelAfterRestart() {
 }
 
 function handleStepSelection(selectedLabel, clickedBtn) {
-  if (gameState !== "playing") return;
+  if (gameState !== "playing" || !clickedBtn || typeof selectedLabel !== "string") return;
 
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
   const completedSteps = config.steps.slice(0, currentStepIndex);
+  const expectedLabel = config.steps[currentStepIndex];
 
   if (completedSteps.includes(selectedLabel)) {
+    if (expectedLabel) {
+      feedbackMessage = `"${selectedLabel}" is already completed! Select "${expectedLabel}" next.`;
+      feedbackType = "info";
+    }
     return;
   }
 
-  const expectedLabel = config.steps[currentStepIndex];
   const btnCenterX = clickedBtn.x + clickedBtn.w / 2;
   const btnCenterY = clickedBtn.y + clickedBtn.h / 2;
 
@@ -1288,8 +1445,8 @@ function handleStepSelection(selectedLabel, clickedBtn) {
       stopMusicLoop();
       playCorrectSound();
       feedbackMessage = "Restarting system core... Restoring system!";
-      systemStatus.textContent = "STATUS: RESTARTING SYSTEM...";
-      footerHint.textContent = "SYSTEM REBOOT IN PROGRESS...";
+      safeSetText(systemStatus, "STATUS: RESTARTING SYSTEM...");
+      safeSetText(footerHint, "SYSTEM REBOOT IN PROGRESS...");
     } else {
       playCorrectSound();
     }
@@ -1595,7 +1752,7 @@ function drawRoundedPanel(x, y, w, h, radius, fillColor, borderColor, glowColor)
 }
 
 function drawCanvasProgressHeader() {
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
   const totalSteps = config.steps.length;
   const scorePulse =
     scoreDeltaTimer > 0
@@ -1774,7 +1931,7 @@ function drawCanvasProgressHeader() {
 }
 
 function drawSystemStatusPanel() {
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
   const totalSteps = config.steps.length;
   const remainingErrors = totalSteps - currentStepIndex;
   const isRestored = remainingErrors === 0;
@@ -2045,7 +2202,7 @@ function drawSystemStatusPanel() {
 }
 
 function drawCentralMonitor(monX, monY, monW, monH) {
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
   const totalSteps = config.steps.length;
   const isHealthy = currentStepIndex === totalSteps;
   const progressRatio = totalSteps > 0 ? currentStepIndex / totalSteps : 0;
@@ -2641,7 +2798,7 @@ function drawFeedbackBanner() {
 function drawPauseOverlay() {
   const fade = Math.min(1, Math.max(0.02, pauseOverlayFade));
   const slideY = (1 - fade) * 14;
-  const config = LEVEL_CONFIGS[currentLevel];
+  const config = getLevelConfig();
 
   ctx.save();
   ctx.globalAlpha = fade;
@@ -2946,7 +3103,7 @@ function drawEndOverlay() {
           }
         : {
             label: `Level ${currentLevel} Time Elapsed`,
-            value: `${LEVEL_CONFIGS[currentLevel].timeLimit.toFixed(1)}s (Expired)`
+            value: `${getLevelConfig().timeLimit.toFixed(1)}s (Expired)`
           };
 
   const statRows = [
@@ -4046,7 +4203,11 @@ function getPointOnPath(points, t) {
 }
 
 function getCanvasCoordinates(event) {
+  if (!canvas || !event) return { x: 0, y: 0 };
   const rect = canvas.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    return { x: 0, y: 0 };
+  }
   const scaleX = CANVAS_WIDTH / rect.width;
   const scaleY = CANVAS_HEIGHT / rect.height;
 
@@ -4057,6 +4218,7 @@ function getCanvasCoordinates(event) {
 }
 
 function isInsideRect(x, y, rect) {
+  if (!rect) return false;
   return (
     x >= rect.x &&
     x <= rect.x + rect.w &&
@@ -4066,6 +4228,7 @@ function isInsideRect(x, y, rect) {
 }
 
 function refreshCursorHover() {
+  if (!canvas) return;
   if (gameState === "playing") {
     const hitByPlayer = getButtonAtPosition(player.x, player.y);
     const hitByMouse = mousePos.insideCanvas
@@ -4074,24 +4237,26 @@ function refreshCursorHover() {
 
     const activeHit = hitByPlayer || hitByMouse;
     hoveredButtonId = activeHit ? activeHit.id : null;
-    canvas.classList.toggle("pointer", Boolean(hitByMouse));
+    safeToggleClass(canvas, "pointer", Boolean(hitByMouse));
     return;
   }
 
   if (!mousePos.insideCanvas) {
     hoveredButtonId = null;
-    canvas.classList.remove("pointer");
+    safeRemoveClass(canvas, "pointer");
     return;
   }
 
   const hitButton = getButtonAtPosition(mousePos.x, mousePos.y);
   hoveredButtonId = hitButton ? hitButton.id : null;
-  canvas.classList.toggle("pointer", Boolean(hitButton));
+  safeToggleClass(canvas, "pointer", Boolean(hitButton));
 }
 
 function getButtonAtPosition(x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+
   if (gameState === "playing") {
-    const config = LEVEL_CONFIGS[currentLevel];
+    const config = getLevelConfig();
     const completedSteps = config.steps.slice(0, currentStepIndex);
     const stepRects = getStepButtonRects();
 
@@ -4115,10 +4280,20 @@ function getButtonAtPosition(x, y) {
   return null;
 }
 
+function ensureValidGameState() {
+  if (!VALID_GAME_STATES.has(gameState) || !LEVEL_CONFIGS[currentLevel]) {
+    returnToMainMenu();
+    showFriendlyNotice("Recovered from an unexpected game state. Returned to Main Menu.", true);
+    return false;
+  }
+  return true;
+}
+
 // =========================================
 // 12. Main Animation & Update Loop
 // =========================================
 function update(deltaTime) {
+  if (!ensureValidGameState()) return;
   animationTime += deltaTime;
 
   if (gameState === "paused") {
@@ -4143,7 +4318,7 @@ function update(deltaTime) {
   }
 
   // Smoothly animate recovery progress bar toward target completion ratio
-  const targetRatio = currentStepIndex / LEVEL_CONFIGS[currentLevel].steps.length;
+  const targetRatio = currentStepIndex / getLevelConfig().steps.length;
   displayProgressRatio += (targetRatio - displayProgressRatio) * Math.min(1, deltaTime * 8);
   if (Math.abs(targetRatio - displayProgressRatio) < 0.002) {
     displayProgressRatio = targetRatio;
@@ -4228,15 +4403,20 @@ function update(deltaTime) {
 
   updatePlayerMovement(deltaTime);
 
-  const prevDisplaySeconds = Math.ceil(timeLeft);
-  timeLeft -= deltaTime;
+  const prevDisplaySeconds = Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0);
+  if (!Number.isFinite(timeLeft)) {
+    timeLeft = 0;
+  }
+  if (gameState === "playing") {
+    timeLeft = Math.max(0, timeLeft - deltaTime);
+  }
 
-  if (currentLevel === 2) {
+  if (currentLevel === 2 && gameState === "playing") {
     updateHazards(deltaTime);
     checkHazardCollisions();
   }
 
-  if (timeLeft <= 0) {
+  if (timeLeft <= 0 && gameState === "playing") {
     timeLeft = 0;
     gameState = "gameover";
     endOverlayFade = 0;
@@ -4249,8 +4429,8 @@ function update(deltaTime) {
     saveStats();
     syncStatsMenuDisplay();
     playGameOverSound();
-    systemStatus.textContent = "STATUS: GAME OVER";
-    footerHint.textContent = "TIME EXPIRED - CLICK PLAY AGAIN OR MAIN MENU";
+    safeSetText(systemStatus, "STATUS: GAME OVER");
+    safeSetText(footerHint, "TIME EXPIRED - CLICK PLAY AGAIN OR MAIN MENU");
     syncHud();
     refreshCursorHover();
     return;
@@ -4262,6 +4442,7 @@ function update(deltaTime) {
 }
 
 function render(deltaTime) {
+  if (!canvas || !ctx) return;
   drawCyberBackground();
   drawCircuitBoard(animationTime);
   drawParticles(deltaTime);
@@ -4323,13 +4504,31 @@ function animate(timestamp) {
     lastFrameTime = timestamp;
   }
 
-  const deltaTime = Math.min(0.1, (timestamp - lastFrameTime) / 1000);
+  const deltaTime = Math.max(0, Math.min(0.1, (timestamp - lastFrameTime) / 1000));
   lastFrameTime = timestamp;
 
-  update(deltaTime);
-  render(deltaTime);
+  try {
+    update(deltaTime);
+    render(deltaTime);
+  } catch (err) {
+    console.error("System Restore frame error:", err);
+    if (gameState !== "start") {
+      returnToMainMenu();
+      showFriendlyNotice("Recovered from a runtime error. Returned safely to Main Menu.", true);
+    }
+  }
 
-  requestAnimationFrame(animate);
+  animationFrameId = requestAnimationFrame(animate);
+}
+
+function startRenderLoop() {
+  if (!canvas || !ctx) {
+    safeSetText(systemStatus, "STATUS: GRAPHICS ERROR");
+    safeSetText(footerHint, "Unable to initialize the game screen. Please reload the page.");
+    return;
+  }
+  if (animationFrameId !== null) return;
+  animationFrameId = requestAnimationFrame(animate);
 }
 
 // =========================================
@@ -4346,170 +4545,177 @@ function interactAtPlayerPosition() {
   }
 }
 
-startButton.addEventListener("click", () => {
+bindClick(startButton, () => {
   startButton.blur();
   playButtonClickSound();
   startGame();
 });
-instructionsButton.addEventListener("click", () => {
+bindClick(instructionsButton, () => {
   instructionsButton.blur();
   playButtonClickSound();
   showInstructionsView();
 });
-instructionsBackBtn.addEventListener("click", () => {
+bindClick(instructionsBackBtn, () => {
   instructionsBackBtn.blur();
   playButtonClickSound();
   showMainMenuView();
 });
-selectLevel1Btn.addEventListener("click", () => {
+bindClick(selectLevel1Btn, () => {
   selectLevel1Btn.blur();
   playButtonClickSound();
   launchFromMenu(1);
 });
-selectLevel2Btn.addEventListener("click", () => {
+bindClick(selectLevel2Btn, () => {
   selectLevel2Btn.blur();
   playButtonClickSound();
   launchFromMenu(2);
 });
-muteButton.addEventListener("click", () => {
+bindClick(muteButton, () => {
   muteButton.blur();
   toggleMute();
 });
-musicButton.addEventListener("click", () => {
+bindClick(musicButton, () => {
   musicButton.blur();
   toggleMusic();
 });
-sfxButton.addEventListener("click", () => {
+bindClick(sfxButton, () => {
   sfxButton.blur();
   toggleSfx();
 });
-pauseButton.addEventListener("click", () => {
+bindClick(pauseButton, () => {
   pauseButton.blur();
   playButtonClickSound();
   togglePause();
 });
-restartButton.addEventListener("click", () => {
+bindClick(restartButton, () => {
   restartButton.blur();
   playButtonClickSound();
   openRestartConfirmation();
 });
-confirmRestartBtn.addEventListener("click", () => {
+bindClick(confirmRestartBtn, () => {
   confirmRestartBtn.blur();
   playButtonClickSound();
   confirmRestartLevel();
 });
-cancelRestartBtn.addEventListener("click", () => {
+bindClick(cancelRestartBtn, () => {
   cancelRestartBtn.blur();
   playButtonClickSound();
   cancelRestartConfirmation();
 });
-mainMenuButton.addEventListener("click", () => {
+bindClick(mainMenuButton, () => {
   mainMenuButton.blur();
   returnToMainMenu();
   playButtonClickSound();
 });
-resetStatsButton.addEventListener("click", () => {
+bindClick(resetStatsButton, () => {
   resetStatsButton.blur();
   playButtonClickSound();
   showResetConfirmation();
 });
-confirmResetBtn.addEventListener("click", () => {
+bindClick(confirmResetBtn, () => {
   confirmResetBtn.blur();
   playButtonClickSound();
   confirmResetStatistics();
 });
-cancelResetBtn.addEventListener("click", () => {
+bindClick(cancelResetBtn, () => {
   cancelResetBtn.blur();
   playButtonClickSound();
   hideResetConfirmation();
 });
 
-canvas.addEventListener("mousemove", (event) => {
-  const pos = getCanvasCoordinates(event);
-  mousePos = { x: pos.x, y: pos.y, insideCanvas: true };
+if (canvas) {
+  canvas.addEventListener("mousemove", (event) => {
+    const pos = getCanvasCoordinates(event);
+    mousePos = { x: pos.x, y: pos.y, insideCanvas: true };
 
-  if (gameState === "playing") {
-    player.x = pos.x;
-    player.y = pos.y;
-    clampPlayerToBounds();
-  }
+    if (gameState === "playing") {
+      player.x = pos.x;
+      player.y = pos.y;
+      clampPlayerToBounds();
+    }
 
-  refreshCursorHover();
-});
+    refreshCursorHover();
+  });
 
-canvas.addEventListener("mousedown", (event) => {
-  const pos = getCanvasCoordinates(event);
-  const hitButton = getButtonAtPosition(pos.x, pos.y);
-  pressedButtonId = hitButton ? hitButton.id : null;
-});
+  canvas.addEventListener("mousedown", (event) => {
+    const pos = getCanvasCoordinates(event);
+    const hitButton = getButtonAtPosition(pos.x, pos.y);
+    pressedButtonId = hitButton ? hitButton.id : null;
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    mousePos.insideCanvas = false;
+    pressedButtonId = null;
+    refreshCursorHover();
+  });
+
+  canvas.addEventListener("click", (event) => {
+    const pos = getCanvasCoordinates(event);
+    if (gameState === "playing") {
+      player.x = pos.x;
+      player.y = pos.y;
+      clampPlayerToBounds();
+    }
+
+    const hitButton = getButtonAtPosition(pos.x, pos.y);
+
+    if (!hitButton) {
+      if (gameState === "playing") {
+        spawnClickRipple(pos.x, pos.y, "rgba(0, 212, 255, 0.7)");
+      }
+      return;
+    }
+
+    if (gameState === "paused") {
+      if (hitButton.id === pauseResumeRect.id) {
+        playButtonClickSound();
+        togglePause();
+      } else if (hitButton.id === pauseRestartRect.id) {
+        playButtonClickSound();
+        openRestartConfirmation();
+      }
+    } else if (gameState === "completed" && currentLevel === 1) {
+      if (hitButton.id === modalTriLeftRect.id) {
+        playButtonClickSound();
+        restartFullGame();
+      } else if (hitButton.id === modalTriMidRect.id) {
+        if (!level2Unlocked) {
+          showFriendlyNotice("Level 2 is locked! Complete Level 1 first to unlock it.");
+          return;
+        }
+        if (isRapidActionBlocked(180)) return;
+        playButtonClickSound();
+        startLevel(2, true);
+      } else if (hitButton.id === modalTriRightRect.id) {
+        returnToMainMenu();
+        playButtonClickSound();
+      }
+    } else if (gameState === "win" || gameState === "gameover") {
+      if (hitButton.id === modalLeftRect.id) {
+        playButtonClickSound();
+        if (gameState === "gameover") {
+          restartCurrentLevel();
+        } else {
+          restartFullGame();
+        }
+      } else if (hitButton.id === modalRightRect.id) {
+        returnToMainMenu();
+        playButtonClickSound();
+      }
+    } else if (hitButton.label) {
+      handleStepSelection(hitButton.label, hitButton);
+    }
+  });
+}
 
 window.addEventListener("mouseup", () => {
   pressedButtonId = null;
 });
 
-canvas.addEventListener("mouseleave", () => {
-  mousePos.insideCanvas = false;
-  pressedButtonId = null;
-  refreshCursorHover();
-});
-
-canvas.addEventListener("click", (event) => {
-  const pos = getCanvasCoordinates(event);
-  if (gameState === "playing") {
-    player.x = pos.x;
-    player.y = pos.y;
-    clampPlayerToBounds();
-  }
-
-  const hitButton = getButtonAtPosition(pos.x, pos.y);
-
-  if (!hitButton) {
-    if (gameState === "playing") {
-      spawnClickRipple(pos.x, pos.y, "rgba(0, 212, 255, 0.7)");
-    }
-    return;
-  }
-
-  if (gameState === "paused") {
-    if (hitButton.id === pauseResumeRect.id) {
-      playButtonClickSound();
-      togglePause();
-    } else if (hitButton.id === pauseRestartRect.id) {
-      playButtonClickSound();
-      openRestartConfirmation();
-    }
-  } else if (gameState === "completed" && currentLevel === 1) {
-    if (hitButton.id === modalTriLeftRect.id) {
-      playButtonClickSound();
-      restartFullGame();
-    } else if (hitButton.id === modalTriMidRect.id && level2Unlocked) {
-      playButtonClickSound();
-      startLevel(2, true);
-    } else if (hitButton.id === modalTriRightRect.id) {
-      returnToMainMenu();
-      playButtonClickSound();
-    }
-  } else if (gameState === "win" || gameState === "gameover") {
-    if (hitButton.id === modalLeftRect.id) {
-      playButtonClickSound();
-      if (gameState === "gameover") {
-        restartCurrentLevel();
-      } else {
-        restartFullGame();
-      }
-    } else if (hitButton.id === modalRightRect.id) {
-      returnToMainMenu();
-      playButtonClickSound();
-    }
-  } else if (hitButton.label) {
-    handleStepSelection(hitButton.label, hitButton);
-  }
-});
-
 window.addEventListener("keydown", (event) => {
-  const key = event.key.toLowerCase();
+  const key = event.key ? event.key.toLowerCase() : "";
 
-  if (!restartConfirmOverlay.classList.contains("hidden")) {
+  if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
     if (key === "escape") {
       event.preventDefault();
       playButtonClickSound();
@@ -4543,7 +4749,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("keyup", (event) => {
-  keysPressed[event.key.toLowerCase()] = false;
+  if (event.key) keysPressed[event.key.toLowerCase()] = false;
 });
 
 window.addEventListener("blur", () => {
@@ -4556,4 +4762,4 @@ syncAudioControls();
 syncStatsMenuDisplay();
 syncLevelSelectCards();
 syncHud();
-requestAnimationFrame(animate);
+startRenderLoop();
