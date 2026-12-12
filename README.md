@@ -1,122 +1,169 @@
 # SYSTEM RESTORE
 
-A dark navy and cyan cyber-tech **2D HTML5 Canvas** game where players diagnose, repair, and restore a damaged computer system across two progressive recovery levels.
+> A dark navy and cyan cyber-tech **2D HTML5 Canvas** puzzle-recovery game where players diagnose, repair, and restore a damaged computer system across two timed levels.
+
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat-square&logo=html5&logoColor=white)
+![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=flat-square&logo=css3&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES6%2B-F7DF1E?style=flat-square&logo=javascript&logoColor=111827)
+![HTML5 Canvas](https://img.shields.io/badge/HTML5_Canvas-2D_API-00D4FF?style=flat-square)
+![Web Audio API](https://img.shields.io/badge/Web_Audio-Procedural_SFX-22C55E?style=flat-square)
+
+---
+
+## Table of Contents
+
+- [1. Project Overview](#1-project-overview)
+- [2. Game Objective](#2-game-objective)
+- [3. Main Game Features](#3-main-game-features)
+- [4. Level Descriptions](#4-level-descriptions)
+- [5. Technologies Used](#5-technologies-used)
+- [6. Controls](#6-controls)
+- [7. How to Play](#7-how-to-play)
+- [8. Game Screenshots](#8-game-screenshots)
+- [9. Installation and Running](#9-installation-and-running)
+- [10. Project Structure](#10-project-structure)
+- [11. Future Improvements](#11-future-improvements)
 
 ---
 
 ## 1. Project Overview
 
-**SYSTEM RESTORE** is an interactive 2D puzzle and arcade-recovery game built with **HTML5**, **CSS3**, **JavaScript**, and the **HTML5 Canvas** 2D API. Players control a cyber diagnostic probe inside a glowing terminal workstation, track real-time telemetry in the **System Status** panel and central **Computer Monitor**, and complete critical recovery steps in the exact logical order before the countdown timer expires.
+**SYSTEM RESTORE** puts you inside a glowing cyber diagnostic terminal tasked with rescuing a compromised computer system before time runs out. Built from the ground up with vanilla **HTML5**, **CSS3**, **JavaScript**, and the **HTML5 Canvas 2D API**, the game blends logical step-sequencing with interactive probe movement, real-time system telemetry, procedural Web Audio feedback, and a responsive cyber-tech interface.
+
+From an animated boot sequence and accessible Main Menu through Level 1 guided repairs, Level 2 firewall-hazard dodging, and a card-based **Game Statistics** breakdown, every screen is designed to feel cohesive, readable, and beginner-friendly.
 
 ---
 
 ## 2. Game Objective
 
-Recover the damaged computer system by identifying errors, selecting the correct restore points, and completing all recovery steps before time runs out:
+Restore full health to the damaged computer system before the countdown timer hits zero:
 
-- Complete every required recovery action in sequence from initial system diagnostics through final reboot.
-- Monitor the **System Status** (`SYSTEM`, `RECOVERY`, `SECURITY`), **Diagnostic Log**, and **Recovery Progress** bar to keep track of remaining errors.
-- Earn points for accurate selections while avoiding out-of-order mistakes and patrolling cyber hazards.
+- **Follow the Recovery Order:** Complete every recovery task in the exact logical sequence from initial diagnostics through system reboot.
+- **Track System Telemetry:** Monitor the live **System Status** indicators (`SYSTEM`, `RECOVERY`, `SECURITY`), **Diagnostic Log**, and **Recovery Progress** bar (`Done` vs `Remaining` tasks).
+- **Maximize Your Score:** Earn points for every accurate selection while avoiding out-of-order mistakes and patrolling cyber hazards in Level 2.
 
 ---
 
-## 3. Level Descriptions
+## 3. Main Game Features
 
-### Level 1 – System Recovery (Tutorial)
-- **Goal:** Learn the recovery workflow in a guided **60-second** repair workstation.
-- **Recovery Steps (4 Steps in Order):**
-  1. **Scan System**
-  2. **Identify Errors**
-  3. **Select Restore Point**
-  4. **Restart System**
-- **Features & Scoring:** Highlights the next recommended step with a clear 4-step visual tracker, awards **+100 pts** per correct step (with no penalty for wrong-order practice), and unlocks **Level 2** upon completion.
+- **Computer System Boot Animation:** One-time startup sequence (`SYSTEM INITIALIZING`) with an animated monitor core & scan beam, glowing cyan progress bar, and live boot stages (*Checking system files...*, *Loading recovery tools...*, *Initializing security...*, *System ready.*), plus an instant **Enter Terminal Now** skip option and smooth transition to the Main Menu.
+- **Cyber-Tech Main Menu & Beginner Guide:** Three-column showcase displaying **Game Objective**, an illustrated **Computer Monitor**, and **Keyboard Controls**, paired with a 6-card **Instructions** screen and **Level Selection** cards.
+- **Live Game Statistics Cards:** Dark navy and cyan statistic cards beneath the play screen—and a 2×2 card grid on the **`SYSTEM RESTORED!`** Final Victory screen—tracking **Total Score**, **Completed Levels**, **Recovery Tasks Completed**, and **Incorrect Selections** with `localStorage` persistence and confirmation-protected reset.
+- **Animated Level Progress Tracking:** Both the top HUD and Canvas header display the current level (`1 / 2`, `2 / 2`), completed tasks, remaining tasks (`LEFT`), percentage readout, and smooth animated cyan-to-green progress bars with explicit **`LEVEL 1 COMPLETED!`** and **`SYSTEM RESTORED!`** completion screens.
+- **Interactive 2D Canvas & Monitor Visuals:** `960×540` (16:9) play area featuring a central diagnostic monitor with per-step animations (scan sweep, error readout, restore lock, file verification blocks, reboot spinner), background circuit traces, and particle effects.
+- **Pause, Resume & Independent Restart:** Smooth fade-in/out **PAUSED** overlay that freezes gameplay and timers, plus a confirmation modal allowing Level 1 or Level 2 to restart independently from a clean state.
+- **Procedural Sound & Audio Controls:** Web Audio API synthesized cyber-tech music and distinct sound effects for correct steps, errors, step completions, hazards, level victory, and game over—controlled via dedicated **Music**, **SFX**, and master **Mute** toggles (`ON`/`OFF`).
+- **Accessibility & Performance:** Visible yellow `:focus-visible` outlines, descriptive `aria-label` and `aria-live` support, `Tab`/Arrow-key menu navigation, non-color status shapes/labels (`✓`, `!`, `✕`, `PAUSED`, `LOW`), offscreen canvas/gradient caching, and responsive desktop/laptop/tablet/mobile layouts.
+
+---
+
+## 4. Level Descriptions
+
+### Level 1 – System Recovery (Repair Tutorial)
+- **Time Limit:** `60 seconds`
+- **Unlock Status:** Unlocked by default.
+- **Required Recovery Tasks (4 Steps in Order):**
+  1. `Scan System`
+  2. `Identify Errors`
+  3. `Select Restore Point`
+  4. `Restart System`
+- **Gameplay & Scoring:** Highlights the next recommended recovery option, displays live monitor repair animations, awards **+100 pts** per correct step (with no penalty for wrong-order practice), and unlocks **Level 2** upon completion (`LEVEL 1 COMPLETED!`).
 
 ### Level 2 – Advanced System Recovery (Cyber Challenge)
-- **Unlock Requirement:** Unlocks automatically after completing Level 1 (or via Level Selection once unlocked).
-- **Goal:** Complete an expanded **5-step** recovery sequence inside a dynamic **90-second** cyber arena while dodging moving firewall hazards.
-- **Recovery Steps (5 Steps in Order):**
-  1. **Scan System**
-  2. **Identify Errors**
-  3. **Select Restore Point**
-  4. **Verify System Files**
-  5. **Restart System**
-- **Features & Scoring:** Awards **+150 pts** per correct checkpoint, deducts **-50 pts** for out-of-order activations, displays live per-task instructions and step progress (`S1`–`S5`), and spawns five rotating **red, orange, and yellow** cyber hazards (`-25 pts` on collision).
-
----
-
-## 4. Game Features
-
-- **Cyber-Tech Main Menu & Instructions:** Three-column Main Menu showcasing **Game Objective**, a damaged **Computer Monitor** illustration, and **Keyboard Controls**, alongside a 6-card beginner-friendly **Instructions** guide with icons, **Level Selection**, and saved stats.
-- **Interactive 2D HTML5 Canvas:** Responsive `960×540` (16:9) gameplay area featuring a detailed central computer monitor with live waveforms, scan beams, diagnostic status badges, and animated background circuit traces.
-- **System Status & Telemetry HUD:** Live `SYSTEM` (`DAMAGED` / `REPAIRING` / `RESTORED`), `RECOVERY` (`IN PROGRESS` / `COMPLETE`), and `SECURITY` (`ACTIVE` / `VERIFIED` / `ALERT`) indicators with a segmented recovery progress bar.
-- **Rolling Score & Digital Clock Timer:** Cyber score display with animated earn/loss delta badges (`+100`, `+150`, `-50`, `-25`) and a digital `MM:SS` countdown clock that pulses in warning red when time drops to `15s` or below.
-- **Pause Menu & Independent Level Restart:** Smooth fade-in/fade-out `PAUSED` overlay with **Resume** and **Restart** controls, plus a confirmation dialog that restarts Level 1 or Level 2 independently with timer, score, player position, and progress properly reset.
-- **Separate Music, SFX & Mute Controls:** Web Audio API procedural sound effects and cyber-tech background music with dedicated **Music** (`ON`/`OFF`), **SFX** (`ON`/`OFF`), and master **Mute** (`ON`/`OFF`) buttons persisted via `localStorage`.
-- **Victory & Game Over Screens:** Celebratory **SYSTEM RESTORED!** final victory screen with glowing particles, **LEVEL 1 VICTORY!**, and **SYSTEM RECOVERY FAILED** Game Over screen with retry support on the exact failed level.
-- **Responsive Multi-Device Layout:** Adapts cleanly across desktop, laptop, tablet, and mobile viewports without horizontal scrolling or overlapping text.
+- **Time Limit:** `90 seconds`
+- **Unlock Status:** Unlocks automatically after completing Level 1.
+- **Required Recovery Tasks (5 Steps in Order):**
+  1. `Scan System`
+  2. `Identify Errors`
+  3. `Select Restore Point`
+  4. `Verify System Files`
+  5. `Restart System`
+- **Gameplay & Scoring:** Places checkpoints around the central computer inside a cyber arena guarded by five moving **red, orange, and yellow** warning-triangle hazards (`-25 pts` on collision). Awards **+150 pts** per correct checkpoint, deducts **-50 pts** for out-of-order clicks, and leads to the **`SYSTEM RESTORED!`** Final Victory screen with full statistics.
 
 ---
 
 ## 5. Technologies Used
 
-- **HTML5** — Semantic structure for the HUD, Main Menu, 6-card Instructions view, confirmation modals, and `<canvas>` element (`index.html`).
-- **CSS3** — Dark navy and cyan neon theme, glowing borders, animations, and responsive breakpoints (`style.css`).
-- **JavaScript (ES6+)** — Game loop, state management, collision detection, keyboard/mouse input, Web Audio API synthesis, and `localStorage` persistence (`script.js`).
-- **HTML5 Canvas** — Custom 2D rendering of the central computer monitor, status panel, circuit lines, checkpoints, hazards, particle bursts, and overlays.
-- **Git & GitHub** — Version control and project hosting.
+| Technology | Role in Project |
+| :--- | :--- |
+| **HTML5** | Semantic structure for the boot overlay, HUD, Main Menu showcase, 6-card Instructions view, Game Statistics panel, confirmation dialogs, and `<canvas>` element (`index.html`). |
+| **CSS3** | Dark navy and cyan neon styling, glowing borders, keyframes, responsive breakpoints, and high-contrast `:focus-visible` accessibility rings (`style.css`). |
+| **JavaScript (ES6+)** | Game loop (`requestAnimationFrame`), state machine, level/timer/score logic, hazard collision detection, keyboard/mouse navigation, `localStorage` statistics, and Web Audio synthesis (`script.js`). |
+| **HTML5 Canvas (2D API)** | Offscreen-cached cyber grid, animated circuit paths, central diagnostic monitor, system status panel, checkpoints, rotating hazards, particles, and modal overlays. |
+| **Git & GitHub** | Version control and repository hosting. |
 
 ---
 
 ## 6. Controls
 
 ### Keyboard Controls
-- **`W`** – Move Up
-- **`A`** – Move Left
-- **`S`** – Move Down
-- **`D`** – Move Right
-- **`Arrow Keys`** – Movement
-- **`Space` / `Enter` / `E`** – Activate highlighted recovery step or checkpoint
-- **`P` / `Esc`** – Pause or resume the game (and cancel confirmation prompts)
+- **`W`** or **`↑`** – Move Up
+- **`A`** or **`←`** – Move Left
+- **`S`** or **`↓`** – Move Down
+- **`D`** or **`→`** – Move Right
+- **`Space` / `Enter` / `E`** – Activate the highlighted recovery step or checkpoint
+- **`P` / `Esc`** – Pause or resume gameplay (and close open confirmation or instructions views)
+- **`Tab` / `Arrow Keys` / `Home` / `End`** – Navigate menu and dialog buttons, **`Enter`/`Space`** to activate
 
 ### Mouse Controls
-- **Move Cursor** – Steer the cyber probe indicator inside the Canvas
-- **Left-Click** – Select recovery steps, checkpoints, menu options, audio toggles, and HUD/modal buttons
+- **Move Cursor** – Steer the player probe inside the Canvas
+- **Left-Click** – Select recovery steps/checkpoints, menu buttons, audio toggles, and overlay controls
 
 ---
 
 ## 7. How to Play
 
-1. **Launch the Main Menu:** Open the game to view the Main Menu, your saved High Score & Statistics, **Instructions**, and **Level Selection**.
-2. **Start Level 1:** Click **Start Game** (or select **Level 1**). Complete the four steps in order before the `60s` timer reaches zero:
-   1. **Scan System**
-   2. **Identify Errors**
-   3. **Select Restore Point**
-   4. **Restart System**
-3. **Advance to Level 2:** On the **Level 1 Victory** screen, click **Continue to Level 2** (Level 2 also unlocks in the Main Menu's Level Selection).
-4. **Complete Level 2:** Move around the central monitor using `WASD`/`Arrow Keys` or the mouse, dodge the moving red hazards (`-25 pts` per hit), and activate all five checkpoints in order within `90s` without clicking out of order (`-50 pts` per wrong click):
-   1. **Scan System**
-   2. **Identify Errors**
-   3. **Select Restore Point**
-   4. **Verify System Files**
-   5. **Restart System**
-5. **Review Final Stats:** View your score, high score, accuracy, and level times on the **Level 2 Victory** (or **Game Over**) screen, then click **Play Again** or **Main Menu**.
+1. **Boot & Main Menu:** Launch the game to watch the short **SYSTEM INITIALIZING** boot sequence (or click **Enter Terminal Now** / press `Enter` to skip directly to the Main Menu).
+2. **Read Rules (Optional):** Click **INSTRUCTIONS** for a quick overview of controls, scoring, and hazards, or check the **Keyboard Controls** and **Game Objective** panels right on the Main Menu.
+3. **Play Level 1:** Click **START GAME** (or select **Level 1**). Complete `Scan System` → `Identify Errors` → `Select Restore Point` → `Restart System` in order before the `60s` clock expires.
+4. **Unlock & Beat Level 2:** Click **Continue to Level 2** on the **LEVEL 1 COMPLETED!** screen. Move between the five surrounding checkpoints using `WASD`/`Arrows` or the mouse, avoid patrolling hazards, and finish all 5 steps in order within `90s`.
+5. **Check Results:** View your **Total Score**, **Completed Levels**, **Recovery Tasks Completed**, and **Incorrect Selections** on the **`SYSTEM RESTORED!`** Final Victory screen (or retry from the **SYSTEM RECOVERY FAILED** Game Over screen).
 
 ---
 
-## 8. Installation and Running
+## 8. Game Screenshots
 
-### Clone the Repository
+> **Note:** The `screenshots/` directory currently contains only `.gitkeep` (no captured `.png` or `.jpg` files yet). Placeholder image links are intentionally omitted so the README contains no broken images.
+
+| Screen | Description | Folder & Capture Status |
+| :--- | :--- | :--- |
+| **Boot & Main Menu** | `SYSTEM INITIALIZING` startup screen and 3-column Main Menu (**Game Objective**, **Monitor SVG**, **Keyboard Controls**, **START GAME**, **Level Selection**) | `screenshots/` *(ready for capture)* |
+| **Level 1 Gameplay** | Guided **System Recovery** screen with central monitor, live **System Status** panel, smooth progress bar, and 4 ordered recovery buttons | `screenshots/` *(ready for capture)* |
+| **Level 2 Gameplay** | **Advanced System Recovery** arena featuring 5 checkpoints, patrolling warning-triangle hazards, live **Game Statistics** panel, and task instructions | `screenshots/` *(ready for capture)* |
+| **Final Victory Screen** | **`SYSTEM RESTORED!`** victory overlay with celebration particles, high score banner, and 4 dark navy & cyan **Game Statistics** cards | `screenshots/` *(ready for capture)* |
+
+### How to Add Your Captures
+
+1. Open the game in your browser and capture screenshots of the **Main Menu**, **Level 1 Gameplay**, **Level 2 Gameplay**, and **Final Victory Screen**.
+2. Save them inside the `screenshots/` folder (for example as PNG files).
+3. Replace the table above or add a clean gallery using matching relative paths:
+
+```markdown
+| Main Menu | Level 1 Gameplay |
+| :---: | :---: |
+| ![Main Menu](screenshots/<main-menu>.png) | ![Level 1 Gameplay](screenshots/<level-1>.png) |
+
+| Level 2 Gameplay | Final Victory Screen |
+| :---: | :---: |
+| ![Level 2 Gameplay](screenshots/<level-2>.png) | ![Victory Screen](screenshots/<victory>.png) |
+```
+
+---
+
+## 9. Installation and Running
+
+### 1. Clone the Repository
 
 ```bash
 git clone <your-repository-url>
 cd "System Restore"
 ```
 
-### Run Using a Local Development Server
+### 2. Run on a Local Development Server
 
-Open the project folder and serve `index.html` using any static local server (recommended for consistent `localStorage` and Web Audio behavior):
+Serving `index.html` over HTTP is recommended for consistent `localStorage` statistics persistence and Web Audio playback:
 
-- **VS Code Live Server:**
+- **VS Code Live Server (Recommended):**
   1. Open the `"System Restore"` folder in VS Code.
   2. Right-click `index.html` and select **Open with Live Server**.
 
@@ -129,34 +176,7 @@ Open the project folder and serve `index.html` using any static local server (re
   ```bash
   python -m http.server 8000
   ```
-  Then open `http://localhost:8000/index.html` in your browser.
-
----
-
-## 9. Game Screenshots
-
-> **Status:** The `screenshots/` folder currently contains no image files yet (only `.gitkeep`). To avoid broken image links, active `![...](screenshots/...)` tags are omitted until real browser captures are saved into `screenshots/`.
-
-| Screen | What It Shows | Target Folder & Status |
-| :--- | :--- | :--- |
-| **Main Menu** | Cyber-tech `SYSTEM RESTORE` header, **Game Objective**, central **Computer Monitor** SVG, **Keyboard Controls**, **START GAME**, **INSTRUCTIONS**, High Score strip, and **Level Selection** | `screenshots/` *(awaiting capture)* |
-| **Level 1 Gameplay** | **System Recovery** tutorial workstation with the larger central monitor, live **System Status** panel, 4-step guide (`Scan → Errors → Restore → Restart`), and highlighted next choice | `screenshots/` *(awaiting capture)* |
-| **Level 2 Gameplay** | **Advanced System Recovery** cyber arena with 5 surrounding checkpoints, moving **red/orange/yellow** hazards, live task card, and step progress pips (`S1`–`S5`) | `screenshots/` *(awaiting capture)* |
-| **Final Victory Screen** | **`SYSTEM RESTORED!`** celebration modal with glowing particles, congratulatory message, **FINAL SCORE**, full run statistics, **Play Again**, and **Main Menu** | `screenshots/` *(awaiting capture)* |
-
-### Adding Real Screenshots
-
-Once you save your PNG/JPG captures into the `screenshots/` folder, replace the **Target Folder & Status** cells (or add a neat 2×2 gallery below) using relative paths matching your actual filenames, for example:
-
-```markdown
-| Main Menu | Level 1 Gameplay |
-| :---: | :---: |
-| ![Main Menu](screenshots/<your-main-menu-file>.png) | ![Level 1 Gameplay](screenshots/<your-level-1-file>.png) |
-
-| Level 2 Gameplay | Final Victory Screen |
-| :---: | :---: |
-| ![Level 2 Gameplay](screenshots/<your-level-2-file>.png) | ![Victory Screen](screenshots/<your-victory-file>.png) |
-```
+  Then open `http://localhost:8000/index.html` in Google Chrome or any modern browser.
 
 ---
 
@@ -164,11 +184,11 @@ Once you save your PNG/JPG captures into the `screenshots/` folder, replace the 
 
 ```text
 System Restore/
-├── index.html     # Main HTML layout, HUD, Main Menu, Instructions, Confirm Modal, and Canvas
-├── style.css      # Dark navy & cyan cyber-tech styling, animations, and responsive breakpoints
-├── script.js      # Game loop, Level 1 & 2 logic, Canvas visuals, Web Audio, and localStorage stats
-├── screenshots/   # Folder for project gameplay screenshots
-├── .vscode/       # Workspace settings and Live Server extension recommendation
+├── index.html     # Boot screen, HUD, Main Menu, Instructions, Game Statistics cards, and Canvas
+├── style.css      # Dark navy & cyan cyber-tech theme, boot animations, focus rings, responsive CSS
+├── script.js      # Boot controller, game loop, Level 1 & 2 mechanics, Canvas rendering, Web Audio & stats
+├── screenshots/   # Directory reserved for real browser gameplay screenshots
+├── .vscode/       # Workspace settings and Live Server extension recommendations
 └── README.md      # Project documentation
 ```
 
@@ -176,8 +196,8 @@ System Restore/
 
 ## 11. Future Improvements
 
-- **Additional Levels:** Add Level 3+ scenarios featuring multi-node server clusters, timed firewall breaches, and dynamic obstacle patterns.
-- **Difficulty Modes:** Introduce Easy, Normal, and Hard presets adjusting timer limits, hazard speeds, and score multipliers.
-- **Audio Volume Sliders:** Expand the Music/SFX toggles with independent volume sliders and selectable cyber-tech soundtrack loops.
-- **Touch & On-Screen D-Pad:** Add optional on-screen directional controls for mobile and tablet players during Level 2 hazard navigation.
-- **Time-Bonus Scoring & Badges:** Award bonus points for fast level completion and unlockable diagnostic achievement badges.
+- **Additional Recovery Stages:** Add Level 3+ scenarios with multi-server clusters, locked firewall gates, and randomized arena layouts.
+- **Difficulty Modes:** Add Easy, Normal, and Hard presets adjusting countdown timers, hazard patrol speeds, and score multipliers.
+- **Volume Sliders & Sound Themes:** Expand the audio controls with granular Music/SFX volume sliders and selectable synth soundtracks.
+- **On-Screen Touch Controls:** Provide an optional virtual directional pad for mobile and tablet players during Level 2 hazard dodging.
+- **Speed-Run Bonuses & Badges:** Award remaining-time bonus points and unlockable diagnostic badges for fast, zero-error runs.
