@@ -2628,8 +2628,13 @@ function drawFeedbackBanner() {
   ctx.fillText(badgeSymbol, 51, 496.5);
 
   ctx.fillStyle = textColor;
-  ctx.font = "bold 13.5px Consolas, monospace";
-  ctx.fillText(feedbackMessage, CANVAS_WIDTH / 2 + 12, 496.5);
+  let bannerFontSize = 13.5;
+  ctx.font = `bold ${bannerFontSize}px Consolas, monospace`;
+  while (bannerFontSize > 11 && ctx.measureText(feedbackMessage).width > 820) {
+    bannerFontSize -= 0.5;
+    ctx.font = `bold ${bannerFontSize}px Consolas, monospace`;
+  }
+  ctx.fillText(feedbackMessage, CANVAS_WIDTH / 2 + 12, 496.5, 836);
   ctx.restore();
 }
 
