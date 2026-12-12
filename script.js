@@ -996,7 +996,7 @@ function handleStepSelection(selectedLabel, clickedBtn) {
 
     wrongFlashStep = null;
     monitorPulseTimer = 0.7;
-    progressShimmerTimer = 0.65;
+    progressShimmerTimer = 0.8;
     lastCompletedStepName = selectedLabel;
     triggerStepAnimation(selectedLabel);
 
@@ -1370,125 +1370,229 @@ function drawSystemStatusPanel() {
   const totalSteps = config.steps.length;
   const remainingErrors = totalSteps - currentStepIndex;
   const isRestored = remainingErrors === 0;
+  const changePulse =
+    progressShimmerTimer > 0
+      ? Math.sin((progressShimmerTimer / 0.8) * Math.PI)
+      : 0;
+  const isSecurityAlert = monitorShakeTimer > 0;
 
-  drawRoundedPanel(
-    24,
-    66,
-    256,
-    390,
-    10,
-    "rgba(7, 16, 34, 0.93)",
-    "rgba(0, 212, 255, 0.38)",
-    "rgba(0, 212, 255, 0.18)"
-  );
+  // Outer dark-navy cyber panel with cyan/green neon border & transition pulse
+  const panelGrad = ctx.createLinearGradient(24, 66, 24, 456);
+  panelGrad.addColorStop(0, "rgba(8, 22, 50, 0.95)");
+  panelGrad.addColorStop(1, "rgba(4, 10, 26, 0.96)");
+  const panelBorder = isRestored
+    ? "#22c55e"
+    : changePulse > 0.1
+      ? "#67e8f9"
+      : "rgba(0, 212, 255, 0.48)";
+  const panelGlow = isRestored
+    ? "rgba(34, 197, 94, 0.35)"
+    : changePulse > 0.1
+      ? "rgba(0, 212, 255, 0.65)"
+      : "rgba(0, 212, 255, 0.22)";
+  drawRoundedPanel(24, 66, 256, 390, 10, panelGrad, panelBorder, panelGlow);
 
   ctx.save();
-  ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 14px Consolas, monospace";
-  ctx.fillText("SYSTEM STATUS PANEL", 40, 90);
-
-  // 1. SYSTEM STATUS: DAMAGED / REPAIRING / RESTORED (animated status LED & glow)
-  let statusText = "SYSTEM STATUS: DAMAGED";
-  let statusColor = "#ff4d6d";
-  if (isRestored) {
-    statusText = "SYSTEM STATUS: RESTORED";
-    statusColor = "#22c55e";
-  } else if (currentStepIndex > 0) {
-    statusText = "SYSTEM STATUS: REPAIRING";
-    statusColor = "#38bdf8";
-  }
-
-  const statusGlowAlpha = 0.55 + 0.45 * Math.sin(animationTime * 4.2);
-  drawRoundedPanel(
-    38,
-    104,
-    228,
-    36,
-    6,
-    "rgba(3, 9, 22, 0.9)",
-    statusColor,
-    statusColor
-  );
-
-  // Smoothly pulsing system status indicator dot
-  ctx.fillStyle = statusColor;
-  ctx.globalAlpha = isRestored ? 1 : 0.45 + 0.55 * statusGlowAlpha;
+  // Subtle cyber corner accents on status panel
+  ctx.strokeStyle = isRestored ? "#4ade80" : "#22d3ee";
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(51, 122, 4.5, 0, Math.PI * 2);
+  ctx.moveTo(26, 80);
+  ctx.lineTo(26, 68);
+  ctx.lineTo(38, 68);
+  ctx.moveTo(266, 454);
+  ctx.lineTo(278, 454);
+  ctx.lineTo(278, 442);
+  ctx.stroke();
+
+  // Modern cyber-tech heading strip
+  ctx.fillStyle = isRestored
+    ? "rgba(34, 197, 94, 0.12)"
+    : "rgba(0, 212, 255, 0.1)";
+  addRoundedRectPath(25, 67, 254, 28, 8);
+  ctx.fill();
+  ctx.strokeStyle = isRestored
+    ? "rgba(34, 197, 94, 0.32)"
+    : "rgba(0, 212, 255, 0.28)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(26, 95);
+  ctx.lineTo(278, 95);
+  ctx.stroke();
+
+  const headerPulse = 0.6 + 0.4 * Math.sin(animationTime * 4);
+  ctx.fillStyle = isRestored ? "#22c55e" : "#00d4ff";
+  ctx.globalAlpha = isRestored ? 1 : headerPulse;
+  ctx.beginPath();
+  ctx.arc(38, 81, 3.8, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  ctx.fillStyle = statusColor;
-  ctx.font = "bold 12px Consolas, monospace";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(statusText, 62, 122);
+  ctx.fillStyle = isRestored ? "#86efac" : "#00d4ff";
+  ctx.font = "bold 13.5px Consolas, monospace";
+  ctx.fillText("SYSTEM STATUS", 48, 81.5);
 
-  // 2. ERROR DETECTED
-  const errorBoxColor = isRestored ? "#22c55e" : "#ff5c77";
-  drawRoundedPanel(
-    38,
-    150,
-    228,
-    34,
-    6,
-    "rgba(3, 9, 22, 0.9)",
-    isRestored ? "rgba(34, 197, 94, 0.55)" : "rgba(255, 77, 109, 0.55)",
-    null
-  );
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 9px Consolas, monospace";
+  ctx.fillText(`LVL-0${currentLevel}`, 266, 81.5);
 
-  const smoothPulse = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(animationTime * 5.5));
-  ctx.fillStyle = isRestored ? "#22c55e" : "#ff4d6d";
-  ctx.globalAlpha = isRestored ? 1 : smoothPulse;
-  ctx.beginPath();
-  ctx.arc(52, 167, 5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalAlpha = 1;
+  // Status Indicator Rows:
+  // 1) SYSTEM: DAMAGED / REPAIRING / RESTORED
+  // 2) RECOVERY: IN PROGRESS / COMPLETE
+  // 3) SECURITY: ACTIVE / VERIFIED / ALERT
+  const indicators = [
+    {
+      label: "SYSTEM:",
+      value: isRestored ? "RESTORED" : currentStepIndex > 0 ? "REPAIRING" : "DAMAGED",
+      color: isRestored ? "#22c55e" : currentStepIndex > 0 ? "#00d4ff" : "#ff5c77",
+      border: isRestored
+        ? "rgba(34, 197, 94, 0.68)"
+        : currentStepIndex > 0
+          ? "rgba(0, 212, 255, 0.65)"
+          : "rgba(255, 77, 109, 0.58)",
+      pulseSpeed: isRestored ? 0 : 4.4
+    },
+    {
+      label: "RECOVERY:",
+      value: isRestored ? "COMPLETE" : "IN PROGRESS",
+      color: isRestored ? "#22c55e" : "#38bdf8",
+      border: isRestored ? "rgba(34, 197, 94, 0.65)" : "rgba(29, 140, 248, 0.55)",
+      pulseSpeed: isRestored ? 0 : 3.6
+    },
+    {
+      label: "SECURITY:",
+      value: isSecurityAlert ? "ALERT" : isRestored ? "VERIFIED" : "ACTIVE",
+      color: isSecurityAlert ? "#ff4d6d" : isRestored ? "#22c55e" : "#00d4ff",
+      border: isSecurityAlert
+        ? "rgba(255, 77, 109, 0.78)"
+        : isRestored
+          ? "rgba(34, 197, 94, 0.65)"
+          : "rgba(0, 212, 255, 0.5)",
+      pulseSpeed: isSecurityAlert ? 12 : 2.8
+    }
+  ];
 
-  ctx.fillStyle = errorBoxColor;
-  ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText(
-    isRestored ? "ERROR DETECTED: NONE" : `ERROR DETECTED (${remainingErrors})`,
-    64,
-    167
-  );
+  indicators.forEach((item, idx) => {
+    const rowY = 102 + idx * 30;
+    const rowH = 25;
+    const rowGlow = changePulse > 0.15 ? item.color : null;
 
-  // 3. RECOVERY PROGRESS (smoothly interpolated progress bar + completion shimmer)
+    drawRoundedPanel(
+      36,
+      rowY,
+      232,
+      rowH,
+      6,
+      "rgba(3, 10, 24, 0.92)",
+      item.border,
+      rowGlow
+    );
+
+    // Subtle animated flash sweep across indicator cards when status changes
+    if (changePulse > 0.05) {
+      ctx.save();
+      addRoundedRectPath(37, rowY + 1, 230, rowH - 2, 5);
+      ctx.clip();
+      const sweepProg = 1 - progressShimmerTimer / 0.8;
+      const sweepX = 36 + sweepProg * 260 - 30;
+      const sweepGrad = ctx.createLinearGradient(sweepX, rowY, sweepX + 46, rowY);
+      sweepGrad.addColorStop(0, "rgba(0, 212, 255, 0)");
+      sweepGrad.addColorStop(0.5, `rgba(125, 211, 252, ${0.22 * changePulse})`);
+      sweepGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
+      ctx.fillStyle = sweepGrad;
+      ctx.fillRect(36, rowY, 232, rowH);
+      ctx.restore();
+    }
+
+    const dotAlpha =
+      item.pulseSpeed > 0
+        ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(animationTime * item.pulseSpeed))
+        : 1;
+    ctx.fillStyle = item.color;
+    ctx.globalAlpha = dotAlpha;
+    ctx.beginPath();
+    ctx.arc(48, rowY + rowH / 2, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#94b8db";
+    ctx.font = "bold 10.5px Consolas, monospace";
+    ctx.fillText(item.label, 58, rowY + rowH / 2 + 0.5);
+
+    ctx.textAlign = "right";
+    ctx.fillStyle = item.color;
+    ctx.font = "bold 11px Consolas, monospace";
+    ctx.fillText(item.value, 258, rowY + rowH / 2 + 0.5);
+  });
+
+  // Recovery Progress Bar Section
   const animatedPercent = Math.round(displayProgressRatio * 100);
   ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
   ctx.fillStyle = "#e6f4ff";
-  ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText("RECOVERY PROGRESS", 40, 206);
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText("RECOVERY PROGRESS", 38, 204);
 
   ctx.textAlign = "right";
   ctx.fillStyle = isRestored ? "#22c55e" : "#00d4ff";
-  ctx.fillText(`${animatedPercent}%`, 264, 206);
+  ctx.fillText(`${animatedPercent}%`, 266, 204);
   ctx.textAlign = "left";
 
-  drawRoundedPanel(38, 214, 228, 14, 7, "#030916", "rgba(0, 212, 255, 0.4)", null);
+  drawRoundedPanel(36, 212, 232, 16, 8, "#030916", "rgba(0, 212, 255, 0.45)", null);
   if (displayProgressRatio > 0.005) {
-    const barW = Math.max(12, 224 * displayProgressRatio);
-    ctx.fillStyle = isRestored ? "#22c55e" : "#00d4ff";
-    addRoundedRectPath(40, 216, barW, 10, 5);
+    const barW = Math.max(12, 228 * displayProgressRatio);
+    const barGrad = ctx.createLinearGradient(38, 0, 266, 0);
+    if (isRestored) {
+      barGrad.addColorStop(0, "#16a34a");
+      barGrad.addColorStop(1, "#4ade80");
+    } else {
+      barGrad.addColorStop(0, "#1d8cf8");
+      barGrad.addColorStop(1, "#00e5ff");
+    }
+    ctx.fillStyle = barGrad;
+    addRoundedRectPath(38, 214, barW, 12, 6);
     ctx.fill();
 
-    // Subtle shimmer highlight sweeping across the bar when a step completes
+    // Subtle shimmer highlight sweeping across the bar on status change
     if (progressShimmerTimer > 0) {
-      const shimmerProg = 1 - progressShimmerTimer / 0.65;
-      const sx = 40 + barW * shimmerProg;
-      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      const shimmerProg = 1 - progressShimmerTimer / 0.8;
+      const sx = 38 + barW * shimmerProg;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
       ctx.beginPath();
-      ctx.arc(Math.min(40 + barW - 4, sx), 221, 5, 0, Math.PI * 2);
+      ctx.arc(Math.min(38 + barW - 4, sx), 220, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  // Active Error Log
+  // Segmented step ticks along the progress bar
+  ctx.strokeStyle = "rgba(4, 11, 26, 0.72)";
+  ctx.lineWidth = 1.4;
+  for (let s = 1; s < totalSteps; s++) {
+    const tickX = 38 + (228 * s) / totalSteps;
+    ctx.beginPath();
+    ctx.moveTo(tickX, 214);
+    ctx.lineTo(tickX, 226);
+    ctx.stroke();
+  }
+
+  // Active Error / Diagnostic Log
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText("DIAGNOSTIC LOG:", 40, 250);
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText("DIAGNOSTIC LOG", 38, 248);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = isRestored ? "#22c55e" : "#ff5c77";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText(isRestored ? "ALL CLEAR" : `ERRORS: ${remainingErrors}`, 266, 248);
+  ctx.textAlign = "left";
 
   config.errors.forEach((err, index) => {
-    const rowY = 272 + index * 24;
+    const rowY = 268 + index * 22;
     const isResolved = index < currentStepIndex;
 
     ctx.fillStyle = isResolved ? "#22c55e" : "#ff5c77";
@@ -1497,36 +1601,36 @@ function drawSystemStatusPanel() {
 
     ctx.fillStyle = isResolved ? "#7dd3fc" : "#cbd5e1";
     ctx.font = "10.5px Consolas, monospace";
-    ctx.fillText(err.text, 98, rowY);
+    ctx.fillText(err.text, 96, rowY);
   });
 
   // Player Position & Controls Card at bottom of Status Panel
   const posX = Math.round(player.x);
   const posY = Math.round(player.y);
   drawRoundedPanel(
-    38,
-    390,
-    228,
-    54,
+    36,
+    386,
+    232,
+    58,
     6,
-    currentLevel === 2 ? "rgba(255, 77, 109, 0.08)" : "rgba(0, 212, 255, 0.08)",
-    currentLevel === 2 ? "rgba(255, 77, 109, 0.35)" : "rgba(0, 212, 255, 0.32)",
+    currentLevel === 2 ? "rgba(29, 140, 248, 0.1)" : "rgba(0, 212, 255, 0.08)",
+    currentLevel === 2 ? "rgba(0, 212, 255, 0.42)" : "rgba(0, 212, 255, 0.34)",
     null
   );
   ctx.fillStyle = "#00d4ff";
   ctx.font = "bold 11px Consolas, monospace";
-  ctx.fillText(`PLAYER POS: (${posX}, ${posY})`, 48, 408);
+  ctx.fillText(`PLAYER POS: (${posX}, ${posY})`, 46, 404);
 
   ctx.fillStyle = "#cbd5e1";
   ctx.font = "10px Consolas, monospace";
-  ctx.fillText("Move: WASD / Arrows / Mouse", 48, 424);
-  ctx.fillStyle = currentLevel === 2 ? "#fda4af" : "#7dd3fc";
+  ctx.fillText("Move: WASD / Arrows / Mouse", 46, 421);
+  ctx.fillStyle = currentLevel === 2 ? "#7dd3fc" : "#4ade80";
   ctx.fillText(
     currentLevel === 2
       ? "Space/Click node | Avoid hazards"
       : "Space/Click step (+100 pts)",
-    48,
-    438
+    46,
+    436
   );
 
   ctx.restore();
