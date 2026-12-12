@@ -357,6 +357,15 @@ body {
   border-color: rgba(0, 212, 255, 0.45);
 }
 
+.hud-btn--restart {
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.24) 0%, rgba(29, 140, 248, 0.22) 100%);
+  border: 1.5px solid #22d3ee;
+  box-shadow:
+    0 0 12px rgba(0, 212, 255, 0.34),
+    inset 0 0 8px rgba(0, 212, 255, 0.14);
+}
+
 .hud-btn--muted {
   color: var(--text-muted);
   border-color: rgba(136, 169, 201, 0.4);
@@ -426,6 +435,68 @@ body {
 
 .start-overlay.hidden {
   display: none;
+}
+
+.confirm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  overflow-y: auto;
+  text-align: center;
+  background: rgba(2, 7, 20, 0.84);
+  backdrop-filter: blur(3px);
+}
+
+.confirm-overlay.hidden {
+  display: none;
+}
+
+.confirm-card {
+  width: min(470px, 95%);
+  padding: clamp(14px, 2vw, 22px);
+  border-color: #22d3ee;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.85),
+    0 0 32px rgba(0, 212, 255, 0.32),
+    inset 0 0 20px rgba(0, 212, 255, 0.1);
+  animation: confirmPopIn 0.18s ease-out;
+}
+
+.confirm-title {
+  font-size: clamp(1.2rem, 2.4vw, 1.65rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+  text-shadow:
+    0 0 10px var(--neon-blue),
+    0 0 22px rgba(0, 212, 255, 0.6);
+  margin: 4px 0 8px;
+}
+
+.confirm-text {
+  font-size: clamp(0.76rem, 1.1vw, 0.86rem);
+  line-height: 1.45;
+  color: var(--text-primary);
+  margin-bottom: 14px;
+}
+
+.confirm-actions {
+  margin-bottom: 0;
+}
+
+@keyframes confirmPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
 }
 
 .menu-card {
@@ -1165,17 +1236,20 @@ kbd {
     gap: 6px 12px;
   }
 
-  /* Allow the main menu and instructions to expand naturally on small screens while keeping gameplay 16:9 */
-  .screen-frame:has(#startScreen:not(.hidden)) {
+  /* Allow the main menu, instructions, and restart confirm to fit cleanly on small screens while keeping gameplay 16:9 */
+  .screen-frame:has(#startScreen:not(.hidden)),
+  .screen-frame:has(#restartConfirmOverlay:not(.hidden)) {
     aspect-ratio: auto;
   }
 
-  .screen-frame:has(#startScreen:not(.hidden)) #gameCanvas {
+  .screen-frame:has(#startScreen:not(.hidden)) #gameCanvas,
+  .screen-frame:has(#restartConfirmOverlay:not(.hidden)) #gameCanvas {
     position: absolute;
     inset: 0;
   }
 
-  .screen-frame:has(#startScreen:not(.hidden)) .start-overlay {
+  .screen-frame:has(#startScreen:not(.hidden)) .start-overlay,
+  .screen-frame:has(#restartConfirmOverlay:not(.hidden)) .confirm-overlay {
     position: relative;
     inset: auto;
     overflow-y: visible;

@@ -23,6 +23,11 @@ const resetConfirmBox = document.getElementById("resetConfirmBox");
 const confirmResetBtn = document.getElementById("confirmResetBtn");
 const cancelResetBtn = document.getElementById("cancelResetBtn");
 
+const restartConfirmOverlay = document.getElementById("restartConfirmOverlay");
+const restartConfirmMessage = document.getElementById("restartConfirmMessage");
+const confirmRestartBtn = document.getElementById("confirmRestartBtn");
+const cancelRestartBtn = document.getElementById("cancelRestartBtn");
+
 const muteButton = document.getElementById("muteButton");
 const musicButton = document.getElementById("musicButton");
 const pauseButton = document.getElementById("pauseButton");
@@ -203,6 +208,9 @@ let score = 0;
 let displayScore = 0;
 let lastScoreDelta = 0;
 let scoreDeltaTimer = 0;
+let levelStartScore = 0;
+let levelStartRunStats = null;
+let restartReturnState = null;
 let timeLeft = 60;
 let currentStepIndex = 0;
 let displayedSteps = [];
@@ -597,9 +605,11 @@ function syncHud() {
   hudTimerPanel.classList.toggle("hud-timer-panel--warning", isLowTime);
   hudTimerPanel.classList.toggle("hud-timer-panel--urgent", isUrgentTime);
 
-  pauseButton.disabled = !isActiveRun;
+  const isConfirmOpen =
+    restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden");
+  pauseButton.disabled = !isActiveRun || isConfirmOpen;
   pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
-  restartButton.disabled = isStart;
+  restartButton.disabled = isStart || isConfirmOpen;
   mainMenuButton.disabled = isStart;
 
   statusLed.classList.remove("paused", "danger", "success");
@@ -716,6 +726,7 @@ function startLevel(levelNumber, keepScore = false) {
     return;
   }
 
+  hideRestartConfirmation();
   const config = LEVEL_CONFIGS[levelNumber];
   currentLevel = levelNumber;
   gameState = "playing";
@@ -723,6 +734,8 @@ function startLevel(levelNumber, keepScore = false) {
   if (!keepScore) {
     score = 0;
   }
+  levelStartScore = score;
+  levelStartRunStats = { ...runStats };
   displayScore = score;
   lastScoreDelta = 0;
   scoreDeltaTimer = 0;
@@ -870,11 +883,84 @@ function restartFullGame() {
   startLevel(1, false);
 }
 
+function restartCurrentLevel() {
+  const targetLevel = currentLevel;
+  score = targetLevel === 1 ? 0 : levelStartScore;
+  if (levelStartRunStats) {
+    runStats = { ...levelStartRunStats };
+  } else {
+    resetRunStats();
+  }
+  startLevel(targetLevel, true);
+}
+
+function hideRestartConfirmation() {
+  if (!restartConfirmOverlay) return;
+  restartConfirmOverlay.classList.add("hidden");
+  restartConfirmOverlay.setAttribute("aria-hidden", "true");
+  restartReturnState = null;
+}
+
+function openRestartConfirmation() {
+  if (gameState === "start") return;
+  if (!restartConfirmOverlay.classList.contains("hidden")) return;
+
+  restartReturnState = gameState;
+  if (gameState === "playing") {
+    gameState = "paused";
+    keysPressed = {};
+    hoveredButtonId = null;
+    stopMusicLoop();
+    systemStatus.textContent = `STATUS: LEVEL ${currentLevel} // CONFIRM RESTART`;
+    footerHint.textContent = "CONFIRM RESTART OR CLICK CANCEL TO CONTINUE";
+  }
+
+  restartConfirmMessage.textContent =
+    currentLevel === 2
+      ? "Restart Level 2 from the beginning? Timer (90s), player position, recovery progress, and Level 2 score will reset."
+      : "Restart Level 1 from the beginning? Timer (60s), player position, recovery progress, and score will reset.";
+
+  restartConfirmOverlay.classList.remove("hidden");
+  restartConfirmOverlay.setAttribute("aria-hidden", "false");
+  refreshCursorHover();
+  syncHud();
+}
+
+function cancelRestartConfirmation() {
+  if (restartConfirmOverlay.classList.contains("hidden")) return;
+
+  const priorState = restartReturnState;
+  hideRestartConfirmation();
+
+  if (priorState === "playing") {
+    gameState = "playing";
+    keysPressed = {};
+    lastFrameTime = null;
+    systemStatus.textContent =
+      currentLevel === 2
+        ? "STATUS: LEVEL 2 // CYBER CHALLENGE"
+        : "STATUS: LEVEL 1 // REPAIR TUTORIAL";
+    footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
+    startMusicLoop();
+  } else if (priorState) {
+    gameState = priorState;
+  }
+
+  syncHud();
+  refreshCursorHover();
+}
+
+function confirmRestartLevel() {
+  hideRestartConfirmation();
+  restartCurrentLevel();
+}
+
 function startGame() {
   launchFromMenu(1);
 }
 
 function returnToMainMenu() {
+  hideRestartConfirmation();
   stopMusicLoop();
   stopActiveSfx();
 
@@ -901,6 +987,9 @@ function returnToMainMenu() {
 }
 
 function togglePause() {
+  if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
+    return;
+  }
   if (gameState === "playing") {
     gameState = "paused";
     keysPressed = {};
@@ -3997,7 +4086,17 @@ pauseButton.addEventListener("click", () => {
 restartButton.addEventListener("click", () => {
   restartButton.blur();
   playButtonClickSound();
-  restartFullGame();
+  openRestartConfirmation();
+});
+confirmRestartBtn.addEventListener("click", () => {
+  confirmRestartBtn.blur();
+  playButtonClickSound();
+  confirmRestartLevel();
+});
+cancelRestartBtn.addEventListener("click", () => {
+  cancelRestartBtn.blur();
+  playButtonClickSound();
+  cancelRestartConfirmation();
 });
 mainMenuButton.addEventListener("click", () => {
   mainMenuButton.blur();
@@ -4061,7 +4160,7 @@ canvas.addEventListener("click", (event) => {
       togglePause();
     } else if (hitButton.id === pauseRestartRect.id) {
       playButtonClickSound();
-      restartFullGame();
+      openRestartConfirmation();
     }
   } else if (gameState === "completed" && currentLevel === 1) {
     if (hitButton.id === modalTriLeftRect.id) {
@@ -4089,6 +4188,16 @@ canvas.addEventListener("click", (event) => {
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+
+  if (!restartConfirmOverlay.classList.contains("hidden")) {
+    if (key === "escape") {
+      event.preventDefault();
+      playButtonClickSound();
+      cancelRestartConfirmation();
+    }
+    return;
+  }
+
   keysPressed[key] = true;
 
   if (

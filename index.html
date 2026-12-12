@@ -37,7 +37,7 @@
         <button id="pauseButton" class="hud-btn" type="button" disabled>
           Pause
         </button>
-        <button id="restartButton" class="hud-btn hud-btn--secondary" type="button" disabled>
+        <button id="restartButton" class="hud-btn hud-btn--restart" type="button" disabled>
           Restart Game
         </button>
         <button id="mainMenuButton" class="hud-btn hud-btn--secondary" type="button" disabled>
@@ -378,6 +378,32 @@
           <button id="instructionsBackBtn" class="menu-secondary-btn" type="button">
             Back to Main Menu
           </button>
+        </div>
+      </section>
+
+      <!-- Restart Level Confirmation Modal -->
+      <section
+        id="restartConfirmOverlay"
+        class="confirm-overlay hidden"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="restartConfirmTitle"
+        aria-hidden="true"
+      >
+        <div class="menu-card confirm-card">
+          <p class="system-tag">SYSTEM COMMAND // CONFIRMATION</p>
+          <h2 id="restartConfirmTitle" class="confirm-title">RESTART LEVEL?</h2>
+          <p id="restartConfirmMessage" class="confirm-text">
+            Are you sure you want to restart Level 1? Current level score, progress, and timer will reset.
+          </p>
+          <div class="menu-actions confirm-actions">
+            <button id="confirmRestartBtn" class="start-btn" type="button">
+              Confirm Restart
+            </button>
+            <button id="cancelRestartBtn" class="menu-secondary-btn" type="button">
+              Cancel
+            </button>
+          </div>
         </div>
       </section>
     </main>
