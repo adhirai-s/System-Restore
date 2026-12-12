@@ -326,12 +326,25 @@
             </button>
           </div>
 
-          <!-- High Score & Lifetime Statistics Strip -->
-          <div class="menu-stats" aria-label="Player High Score and Statistics">
+          <!-- High Score & Lifetime Statistics Cards -->
+          <div class="menu-stats" aria-label="Game Statistics Summary">
             <div class="menu-stats__items">
-              <span class="menu-stat">HIGH SCORE: <strong id="menuHighScore">0</strong></span>
-              <span class="menu-stat">STEPS: <strong id="menuStepsCompleted">0</strong></span>
-              <span class="menu-stat">CORRECT / WRONG: <strong id="menuAccuracy">0 / 0</strong></span>
+              <div class="menu-stat-card">
+                <span class="menu-stat-card__label">HIGH SCORE</span>
+                <strong id="menuHighScore" class="menu-stat-card__value">0</strong>
+              </div>
+              <div class="menu-stat-card">
+                <span class="menu-stat-card__label">LEVELS DONE</span>
+                <strong id="menuLevelsCompleted" class="menu-stat-card__value">0</strong>
+              </div>
+              <div class="menu-stat-card">
+                <span class="menu-stat-card__label">TASKS DONE</span>
+                <strong id="menuStepsCompleted" class="menu-stat-card__value">0</strong>
+              </div>
+              <div class="menu-stat-card">
+                <span class="menu-stat-card__label">CORRECT / WRONG</span>
+                <strong id="menuAccuracy" class="menu-stat-card__value">0 / 0</strong>
+              </div>
             </div>
             <button
               id="resetStatsButton"
@@ -562,6 +575,47 @@
         </div>
       </section>
     </main>
+
+    <!-- Live Game Statistics Panel (Dark Navy & Cyan Cyber-Tech Cards) -->
+    <section id="gameStatsPanel" class="game-stats-panel" aria-label="Game Statistics" aria-live="polite">
+      <div class="game-stats-panel__header">
+        <span class="game-stats-panel__title">GAME STATISTICS</span>
+        <span id="gameStatsModeTag" class="game-stats-panel__tag">ALL-TIME RECORD</span>
+      </div>
+      <div class="stat-cards-grid">
+        <article class="stat-card">
+          <div class="stat-card__top">
+            <span class="stat-card__label">TOTAL SCORE</span>
+            <span id="statTotalScoreMeta" class="stat-card__meta">Best: 0</span>
+          </div>
+          <strong id="statTotalScore" class="stat-card__value">0 pts</strong>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-card__top">
+            <span class="stat-card__label">COMPLETED LEVELS</span>
+            <span id="statCompletedLevelsMeta" class="stat-card__meta">All-Time: 0</span>
+          </div>
+          <strong id="statCompletedLevels" class="stat-card__value">0 / 2</strong>
+        </article>
+
+        <article class="stat-card">
+          <div class="stat-card__top">
+            <span class="stat-card__label">RECOVERY TASKS</span>
+            <span id="statTasksCompletedMeta" class="stat-card__meta">All-Time: 0</span>
+          </div>
+          <strong id="statTasksCompleted" class="stat-card__value">0</strong>
+        </article>
+
+        <article class="stat-card stat-card--alert">
+          <div class="stat-card__top">
+            <span class="stat-card__label">INCORRECT SELECTIONS</span>
+            <span id="statIncorrectSelectionsMeta" class="stat-card__meta">All-Time: 0</span>
+          </div>
+          <strong id="statIncorrectSelections" class="stat-card__value">0</strong>
+        </article>
+      </div>
+    </section>
 
     <!-- Bottom footer status & hint -->
     <footer class="hud-footer">

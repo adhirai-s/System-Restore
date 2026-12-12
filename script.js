@@ -16,8 +16,18 @@ const level2Badge = document.getElementById("level2Badge");
 const level2Meta = document.getElementById("level2Meta");
 
 const menuHighScore = document.getElementById("menuHighScore");
+const menuLevelsCompleted = document.getElementById("menuLevelsCompleted");
 const menuStepsCompleted = document.getElementById("menuStepsCompleted");
 const menuAccuracy = document.getElementById("menuAccuracy");
+const gameStatsModeTag = document.getElementById("gameStatsModeTag");
+const statTotalScore = document.getElementById("statTotalScore");
+const statTotalScoreMeta = document.getElementById("statTotalScoreMeta");
+const statCompletedLevels = document.getElementById("statCompletedLevels");
+const statCompletedLevelsMeta = document.getElementById("statCompletedLevelsMeta");
+const statTasksCompleted = document.getElementById("statTasksCompleted");
+const statTasksCompletedMeta = document.getElementById("statTasksCompletedMeta");
+const statIncorrectSelections = document.getElementById("statIncorrectSelections");
+const statIncorrectSelectionsMeta = document.getElementById("statIncorrectSelectionsMeta");
 const resetStatsButton = document.getElementById("resetStatsButton");
 const resetConfirmBox = document.getElementById("resetConfirmBox");
 const confirmResetBtn = document.getElementById("confirmResetBtn");
@@ -290,6 +300,7 @@ const STATS_STORAGE_KEY = "systemRestoreStats_v1";
 function getDefaultStats() {
   return {
     highScore: 0,
+    totalLevelsCompleted: 0,
     totalStepsCompleted: 0,
     totalCorrectSelections: 0,
     totalIncorrectSelections: 0,
@@ -323,6 +334,7 @@ function loadStats() {
 
     return {
       highScore: sanitizeNonNegativeInt(parsed.highScore),
+      totalLevelsCompleted: sanitizeNonNegativeInt(parsed.totalLevelsCompleted),
       totalStepsCompleted: sanitizeNonNegativeInt(parsed.totalStepsCompleted),
       totalCorrectSelections: sanitizeNonNegativeInt(parsed.totalCorrectSelections),
       totalIncorrectSelections: sanitizeNonNegativeInt(parsed.totalIncorrectSelections),
@@ -372,6 +384,7 @@ let currentStepIndex = 0;
 let displayedSteps = [];
 let stats = loadStats();
 let runStats = {
+  completedLevels: 0,
   stepsCompleted: 0,
   correctSelections: 0,
   incorrectSelections: 0,
@@ -1198,6 +1211,7 @@ function startLevel(levelNumber, keepScore = false) {
 
   feedbackType = "info";
   syncHud();
+  syncStatsMenuDisplay();
   refreshCursorHover();
   startMusicLoop();
   ensureRenderLoopActive();
@@ -1206,6 +1220,7 @@ function startLevel(levelNumber, keepScore = false) {
 
 function resetRunStats() {
   runStats = {
+    completedLevels: 0,
     stepsCompleted: 0,
     correctSelections: 0,
     incorrectSelections: 0,
@@ -1217,11 +1232,46 @@ function resetRunStats() {
 
 function syncStatsMenuDisplay() {
   safeSetText(menuHighScore, String(stats.highScore));
+  safeSetText(menuLevelsCompleted, String(stats.totalLevelsCompleted));
   safeSetText(menuStepsCompleted, String(stats.totalStepsCompleted));
   safeSetText(
     menuAccuracy,
     `${stats.totalCorrectSelections} / ${stats.totalIncorrectSelections}`
   );
+
+  const isMenuIdle = gameState === "start";
+  safeSetText(
+    gameStatsModeTag,
+    isMenuIdle
+      ? "ALL-TIME RECORD"
+      : gameState === "win"
+        ? "FINAL VICTORY"
+        : gameState === "completed"
+          ? "LEVEL 1 CLEAR"
+          : gameState === "gameover"
+            ? "RUN ENDED"
+            : `LIVE // LEVEL ${currentLevel}`
+  );
+
+  if (isMenuIdle) {
+    safeSetText(statTotalScore, `${stats.highScore} pts`);
+    safeSetText(statTotalScoreMeta, "High Score");
+    safeSetText(statCompletedLevels, String(stats.totalLevelsCompleted));
+    safeSetText(statCompletedLevelsMeta, "All-Time Clears");
+    safeSetText(statTasksCompleted, String(stats.totalStepsCompleted));
+    safeSetText(statTasksCompletedMeta, "All-Time Tasks");
+    safeSetText(statIncorrectSelections, String(stats.totalIncorrectSelections));
+    safeSetText(statIncorrectSelectionsMeta, "All-Time Wrong");
+  } else {
+    safeSetText(statTotalScore, `${score} pts`);
+    safeSetText(statTotalScoreMeta, `Best: ${stats.highScore}`);
+    safeSetText(statCompletedLevels, `${runStats.completedLevels} / ${TOTAL_LEVELS}`);
+    safeSetText(statCompletedLevelsMeta, `Total: ${stats.totalLevelsCompleted}`);
+    safeSetText(statTasksCompleted, String(runStats.stepsCompleted));
+    safeSetText(statTasksCompletedMeta, `Total: ${stats.totalStepsCompleted}`);
+    safeSetText(statIncorrectSelections, String(runStats.incorrectSelections));
+    safeSetText(statIncorrectSelectionsMeta, `Total: ${stats.totalIncorrectSelections}`);
+  }
 }
 
 function showResetConfirmation() {
@@ -1470,6 +1520,7 @@ function returnToMainMenu() {
   safeSetText(systemStatus, "STATUS: STANDBY");
   safeSetText(footerHint, "CLICK START GAME OR SELECT A LEVEL");
   syncHud();
+  syncStatsMenuDisplay();
   refreshCursorHover();
   render(0);
   focusElementSafely(startButton);
@@ -1574,6 +1625,8 @@ function finishLevelAfterRestart() {
   }
 
   if (currentLevel === 1) {
+    runStats.completedLevels = Math.min(TOTAL_LEVELS, runStats.completedLevels + 1);
+    stats.totalLevelsCompleted += 1;
     runStats.level1TimeTaken = elapsed;
     if (stats.bestLevel1Time === null || elapsed < stats.bestLevel1Time) {
       stats.bestLevel1Time = elapsed;
@@ -1589,6 +1642,8 @@ function finishLevelAfterRestart() {
     safeSetText(systemStatus, "STATUS: LEVEL 1 COMPLETED");
     safeSetText(footerHint, "CLICK START LEVEL 2 TO CONTINUE");
   } else {
+    runStats.completedLevels = Math.min(TOTAL_LEVELS, runStats.completedLevels + 1);
+    stats.totalLevelsCompleted += 1;
     runStats.level2TimeTaken = elapsed;
     if (stats.bestLevel2Time === null || elapsed < stats.bestLevel2Time) {
       stats.bestLevel2Time = elapsed;
@@ -1727,6 +1782,7 @@ function handleHazardHit() {
   feedbackMessage = `WARNING: Cyber hazard collision! Avoid the red drones! (-${penalty} pts)`;
   feedbackType = "error";
   syncHud();
+  syncStatsMenuDisplay();
 }
 
 function updateHazards(deltaTime) {
@@ -3436,66 +3492,102 @@ function drawEndOverlay() {
     188.5
   );
 
-  // Statistics Breakdown Panel
-  drawRoundedPanel(
-    232,
-    212,
-    496,
-    158,
-    8,
-    "rgba(3, 9, 22, 0.9)",
-    "rgba(0, 212, 255, 0.34)",
-    null
-  );
-
-  const timeRow =
+  // Game Statistics Panel (Dark Navy & Cyan Cyber-Tech Cards Grid)
+  const timeSummaryText =
     gameState === "completed"
-      ? {
-          label: "Level 1 Time Taken",
-          value: formatDuration(runStats.level1TimeTaken)
-        }
+      ? `L1 TIME: ${formatDuration(runStats.level1TimeTaken)}`
       : isFinalVictory
-        ? {
-            label: "Time Taken (L1 / L2)",
-            value: `${formatDuration(runStats.level1TimeTaken)} / ${formatDuration(runStats.level2TimeTaken)}`
-          }
-        : {
-            label: `Level ${currentLevel} Time Elapsed`,
-            value: `${getLevelConfig().timeLimit.toFixed(1)}s (Expired)`
-          };
+        ? `TIME: L1 ${formatDuration(runStats.level1TimeTaken)} / L2 ${formatDuration(runStats.level2TimeTaken)}`
+        : `L${currentLevel} ELAPSED: ${getLevelConfig().timeLimit.toFixed(1)}s`;
 
-  const statRows = [
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#00d4ff";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText("GAME STATISTICS", 228, 217);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#bae6fd";
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText(timeSummaryText, 732, 217);
+
+  const statCards = [
     {
-      label: "Completed Recovery Steps",
-      value: `${runStats.stepsCompleted}  (Total: ${stats.totalStepsCompleted})`
+      label: "TOTAL SCORE",
+      value: `${score} pts`,
+      meta: `HIGH SCORE: ${stats.highScore} pts`,
+      accent: "#00d4ff",
+      border: "rgba(0, 212, 255, 0.56)",
+      valueColor: "#67e8f9"
     },
     {
-      label: "Correct Selections",
-      value: `${runStats.correctSelections}  (Total: ${stats.totalCorrectSelections})`
+      label: "COMPLETED LEVELS",
+      value: `${runStats.completedLevels} / ${TOTAL_LEVELS}`,
+      meta: `ALL-TIME CLEARS: ${stats.totalLevelsCompleted}`,
+      accent: "#22d3ee",
+      border: "rgba(34, 211, 238, 0.52)",
+      valueColor: "#e6f9ff"
     },
     {
-      label: "Incorrect Selections",
-      value: `${runStats.incorrectSelections}  (Total: ${stats.totalIncorrectSelections})`
+      label: "RECOVERY TASKS COMPLETED",
+      value: `${runStats.stepsCompleted}`,
+      meta: `TOTAL SAVED: ${stats.totalStepsCompleted}`,
+      accent: "#4ade80",
+      border: "rgba(34, 197, 94, 0.52)",
+      valueColor: "#86efac"
     },
-    timeRow,
     {
-      label: "Best Recorded High Score",
-      value: `${stats.highScore} pts`
+      label: "INCORRECT SELECTIONS",
+      value: `${runStats.incorrectSelections}`,
+      meta: `TOTAL WRONG: ${stats.totalIncorrectSelections}`,
+      accent: runStats.incorrectSelections > 0 ? "#ff6b85" : "#38bdf8",
+      border:
+        runStats.incorrectSelections > 0
+          ? "rgba(255, 107, 133, 0.55)"
+          : "rgba(0, 212, 255, 0.48)",
+      valueColor: runStats.incorrectSelections > 0 ? "#fecdd3" : "#e6f9ff"
     }
   ];
 
-  statRows.forEach((row, index) => {
-    const ry = 232 + index * 28;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "13px Consolas, monospace";
-    ctx.fillText(row.label, 252, ry);
+  const cardW = 246;
+  const cardH = 66;
+  const colGap = 12;
+  const rowGap = 10;
+  const startCardX = 228;
+  const startCardY = 228;
 
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#e6f4ff";
-    ctx.font = "bold 13px Consolas, monospace";
-    ctx.fillText(row.value, 708, ry);
-  });
+  for (let idx = 0; idx < statCards.length; idx++) {
+    const card = statCards[idx];
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const cx = startCardX + col * (cardW + colGap);
+    const cy = startCardY + row * (cardH + rowGap);
+
+    const cardGrad = getCachedLinearGradient(`endStatCard_${idx}`, cx, cy, cx, cy + cardH, [
+      [0, "rgba(10, 28, 62, 0.94)"],
+      [1, "rgba(3, 10, 24, 0.98)"]
+    ]);
+
+    drawRoundedPanel(cx, cy, cardW, cardH, 8, cardGrad, card.border, null);
+
+    // Top cyber neon accent bar
+    ctx.fillStyle = card.accent;
+    addRoundedRectPath(cx + 1, cy + 1, cardW - 2, 3, 2);
+    ctx.fill();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#b8d4ee";
+    ctx.font = "bold 9.8px Consolas, monospace";
+    ctx.fillText(card.label, cx + 12, cy + 17);
+
+    ctx.fillStyle = card.valueColor;
+    ctx.font = "bold 19px Consolas, monospace";
+    ctx.fillText(card.value, cx + 12, cy + 38);
+
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 9.2px Consolas, monospace";
+    ctx.fillText(card.meta, cx + 12, cy + 56);
+  }
 
   if (gameState === "completed" && currentLevel === 1) {
     drawActionButton(
