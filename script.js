@@ -1045,7 +1045,7 @@ function handleStepSelection(selectedLabel, clickedBtn) {
     if (config.pointsWrong > 0) {
       score = Math.max(0, score - config.pointsWrong);
       spawnPopup(btnCenterX, clickedBtn.y + 8, `-${config.pointsWrong} PTS`, "#ff4d6d");
-      feedbackMessage = `Incorrect step! "${selectedLabel}" is out of order (-${config.pointsWrong} pts).`;
+      feedbackMessage = `Incorrect! "${selectedLabel}" is out of order — activate "${expectedLabel}" next (-${config.pointsWrong} pts).`;
     } else {
       spawnPopup(btnCenterX, clickedBtn.y + 8, "WRONG ORDER", "#ff4d6d");
       feedbackMessage = `Out of order! Select "${expectedLabel}" (Step ${currentStepIndex + 1} of ${config.steps.length}) before "${selectedLabel}".`;
@@ -2270,10 +2270,47 @@ function drawEndOverlay() {
   ctx.globalAlpha = fade;
   ctx.fillStyle = "rgba(2, 6, 16, 0.85)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  // Celebratory cyber spark particles behind Level 2 Victory modal
+  if (gameState === "win") {
+    for (let p = 0; p < 22; p++) {
+      const px = ((p * 97 + animationTime * (28 + (p % 4) * 9)) % (CANVAS_WIDTH - 40)) + 20;
+      const py = ((p * 61 + Math.sin(animationTime * 2 + p) * 24 + animationTime * 34) % (CANVAS_HEIGHT - 30)) + 15;
+      const sparkAlpha = 0.25 + 0.35 * Math.sin(animationTime * 5 + p);
+      ctx.fillStyle = p % 3 === 0 ? `rgba(250, 204, 21, ${sparkAlpha})` : p % 2 === 0 ? `rgba(34, 197, 94, ${sparkAlpha})` : `rgba(0, 212, 255, ${sparkAlpha})`;
+      ctx.beginPath();
+      ctx.arc(px, py, (p % 3) + 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   ctx.translate(0, slideOffset);
 
   // Main cyber-tech victory / game-over card
-  drawRoundedPanel(200, 70, 560, 398, 12, "#081226", accentColor, accentColor);
+  const modalGrad = ctx.createLinearGradient(200, 70, 200, 468);
+  modalGrad.addColorStop(0, gameState === "win" ? "#0a1f3c" : "#08142a");
+  modalGrad.addColorStop(1, "#040a18");
+  drawRoundedPanel(200, 70, 560, 398, 12, modalGrad, accentColor, accentColor);
+
+  // Decorative cyber corner brackets + outer victory ring glow on Level 2 Win
+  if (gameState === "win") {
+    ctx.strokeStyle = "#4ade80";
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(202, 92);
+    ctx.lineTo(202, 72);
+    ctx.lineTo(222, 72);
+    ctx.moveTo(738, 72);
+    ctx.lineTo(758, 72);
+    ctx.lineTo(758, 92);
+    ctx.moveTo(202, 446);
+    ctx.lineTo(202, 466);
+    ctx.lineTo(222, 466);
+    ctx.moveTo(738, 466);
+    ctx.lineTo(758, 466);
+    ctx.lineTo(758, 446);
+    ctx.stroke();
+  }
 
   // Top decorative cyber pill badge
   drawRoundedPanel(
@@ -2814,9 +2851,11 @@ function drawLevel2EnergyPatterns() {
 
 function drawLevel2CyberArena() {
   const config = LEVEL_CONFIGS[2];
+  const totalSteps = config.steps.length;
+  const expectedLabel = config.steps[currentStepIndex];
   const isFlashing = arenaFlashTimer > 0;
-  const arenaBorder = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.42)";
-  const arenaGlow = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.22)";
+  const arenaBorder = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.52)";
+  const arenaGlow = isFlashing ? "#ff4d6d" : "rgba(0, 212, 255, 0.28)";
 
   drawRoundedPanel(
     LEVEL2_ARENA.x,
@@ -2824,19 +2863,49 @@ function drawLevel2CyberArena() {
     LEVEL2_ARENA.w,
     LEVEL2_ARENA.h,
     10,
-    "rgba(4, 10, 24, 0.94)",
+    "rgba(4, 10, 26, 0.95)",
     arenaBorder,
     arenaGlow
   );
+
+  // Tactical matrix grid & threat-zone framing to distinguish Level 2 visually
+  ctx.save();
+  addRoundedRectPath(
+    LEVEL2_ARENA.x + 2,
+    LEVEL2_ARENA.y + 2,
+    LEVEL2_ARENA.w - 4,
+    LEVEL2_ARENA.h - 4,
+    8
+  );
+  ctx.clip();
+  ctx.fillStyle = "rgba(0, 212, 255, 0.08)";
+  for (let gx = LEVEL2_ARENA.x + 24; gx < LEVEL2_ARENA.x + LEVEL2_ARENA.w; gx += 26) {
+    for (let gy = LEVEL2_ARENA.y + 34; gy < LEVEL2_ARENA.y + LEVEL2_ARENA.h; gy += 26) {
+      ctx.fillRect(gx, gy, 1.5, 1.5);
+    }
+  }
+  ctx.restore();
 
   // Moving blue cyber energy patterns inside the Level 2 arena
   drawLevel2EnergyPatterns();
 
   ctx.save();
+  // Corner alert chevrons around Level 2 arena border
+  ctx.strokeStyle = isFlashing ? "#ff4d6d" : "#22d3ee";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(LEVEL2_ARENA.x + 2, LEVEL2_ARENA.y + 18);
+  ctx.lineTo(LEVEL2_ARENA.x + 2, LEVEL2_ARENA.y + 2);
+  ctx.lineTo(LEVEL2_ARENA.x + 18, LEVEL2_ARENA.y + 2);
+  ctx.moveTo(LEVEL2_ARENA.x + LEVEL2_ARENA.w - 18, LEVEL2_ARENA.y + LEVEL2_ARENA.h - 2);
+  ctx.lineTo(LEVEL2_ARENA.x + LEVEL2_ARENA.w - 2, LEVEL2_ARENA.y + LEVEL2_ARENA.h - 2);
+  ctx.lineTo(LEVEL2_ARENA.x + LEVEL2_ARENA.w - 2, LEVEL2_ARENA.y + LEVEL2_ARENA.h - 18);
+  ctx.stroke();
+
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 12px Consolas, monospace";
+  ctx.font = "bold 11.5px Consolas, monospace";
   ctx.fillText(
-    "CYBER ARENA // REACH CHECKPOINTS (WASD/ARROWS + SPACE OR CLICK) & DODGE HAZARDS",
+    "LEVEL 2 ARENA // REACH CHECKPOINTS IN ORDER (SPACE/CLICK) & DODGE HAZARDS",
     LEVEL2_ARENA.x + 14,
     LEVEL2_ARENA.y + 20
   );
@@ -2872,10 +2941,11 @@ function drawLevel2CyberArena() {
     ctx.fill();
   });
 
-  // Subtle hazard lane guides
-  ctx.setLineDash([6, 6]);
-  ctx.strokeStyle = "rgba(255, 77, 109, 0.26)";
-  ctx.lineWidth = 1.4;
+  // Animated firewall patrol lane tracks
+  ctx.setLineDash([8, 6]);
+  ctx.lineDashOffset = -(animationTime * 28);
+  ctx.strokeStyle = "rgba(255, 77, 109, 0.34)";
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(318, 157);
   ctx.lineTo(912, 157);
@@ -2883,7 +2953,10 @@ function drawLevel2CyberArena() {
   ctx.lineTo(912, 374);
   ctx.moveTo(654, 102);
   ctx.lineTo(654, 438);
+  ctx.moveTo(326, 164);
+  ctx.lineTo(326, 374);
   ctx.stroke();
+  ctx.lineDashOffset = 0;
   ctx.setLineDash([]);
   ctx.restore();
 
@@ -2894,68 +2967,127 @@ function drawLevel2CyberArena() {
   buttons.forEach((btn) => {
     const isCompleted = completedSteps.includes(btn.label);
     const isWrong = wrongFlashStep === btn.label && wrongFlashTimer > 0;
+    const isJustCorrect = correctFlashStep === btn.label && correctFlashTimer > 0;
     const isHovered = hoveredButtonId === btn.id && !isCompleted && gameState === "playing";
+    const shakeX = isWrong ? Math.sin(animationTime * 55) * 3 : 0;
+    const bx = btn.x + shakeX;
+    const by = btn.y;
 
-    let fillColor = "rgba(0, 212, 255, 0.11)";
-    let borderColor = "rgba(0, 212, 255, 0.6)";
-    let glowColor = "rgba(0, 212, 255, 0.26)";
+    let fillColor = "rgba(0, 212, 255, 0.1)";
+    let borderColor = "rgba(0, 212, 255, 0.56)";
+    let glowColor = "rgba(0, 212, 255, 0.24)";
     let textColor = "#e6f4ff";
 
     if (isCompleted) {
-      fillColor = "rgba(34, 197, 94, 0.2)";
-      borderColor = "#22c55e";
-      glowColor = "rgba(34, 197, 94, 0.45)";
+      fillColor = isJustCorrect ? "rgba(34, 197, 94, 0.3)" : "rgba(34, 197, 94, 0.2)";
+      borderColor = isJustCorrect ? "#4ade80" : "#22c55e";
+      glowColor = isJustCorrect ? "rgba(74, 222, 128, 0.72)" : "rgba(34, 197, 94, 0.42)";
       textColor = "#bbf7d0";
     } else if (isWrong) {
-      fillColor = "rgba(255, 77, 109, 0.24)";
+      fillColor = "rgba(255, 77, 109, 0.26)";
       borderColor = "#ff4d6d";
-      glowColor = "rgba(255, 77, 109, 0.55)";
+      glowColor = "rgba(255, 77, 109, 0.64)";
       textColor = "#fecdd3";
     } else if (isHovered) {
       fillColor = "rgba(0, 212, 255, 0.28)";
-      borderColor = "#00d4ff";
+      borderColor = "#67e8f9";
       glowColor = "#00d4ff";
       textColor = "#ffffff";
     }
 
-    drawRoundedPanel(btn.x, btn.y, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
+    drawRoundedPanel(bx, by, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
 
-    // Checkpoint beacon dot on left corner of pad
+    // Checkpoint beacon badge on left corner of pad
     ctx.save();
-    ctx.fillStyle = isCompleted ? "#22c55e" : isHovered ? "#7dd3fc" : "#00d4ff";
+    const dotX = bx + 14;
+    const dotY = by + 18;
+    ctx.fillStyle = isCompleted
+      ? "#22c55e"
+      : isWrong
+        ? "#ff4d6d"
+        : isHovered
+          ? "#67e8f9"
+          : "#00d4ff";
     ctx.shadowColor = ctx.fillStyle;
     ctx.shadowBlur = 8;
     ctx.beginPath();
-    ctx.arc(btn.x + 14, btn.y + 18, 4, 0, Math.PI * 2);
+    ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
     if (isHovered) {
-      drawHoverBrackets(btn);
+      drawHoverBrackets({ x: bx, y: by, w: btn.w, h: btn.h });
     }
 
     ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = textColor;
-    ctx.font = "bold 13.5px Consolas, monospace";
-    ctx.fillText(btn.label, btn.x + btn.w / 2 + 4, btn.y + 18);
+    ctx.font = "bold 13px Consolas, monospace";
+    ctx.fillText(btn.label, bx + btn.w / 2 + 5, by + 17);
 
-    ctx.font = "bold 10.5px Consolas, monospace";
-    if (isCompleted) {
+    ctx.font = "bold 10px Consolas, monospace";
+    if (isJustCorrect) {
+      ctx.fillStyle = "#4ade80";
+      ctx.fillText(`VERIFIED! +${config.pointsCorrect} PTS`, bx + btn.w / 2, by + 35);
+    } else if (isCompleted) {
       const stepNum = config.steps.indexOf(btn.label) + 1;
       ctx.fillStyle = "#22c55e";
-      ctx.fillText(`CHECKPOINT ${stepNum} DONE`, btn.x + btn.w / 2, btn.y + 36);
+      ctx.fillText(`CHECKPOINT ${stepNum} DONE`, bx + btn.w / 2, by + 35);
+    } else if (isWrong) {
+      ctx.fillStyle = "#fda4af";
+      ctx.fillText(`WRONG ORDER (-${config.pointsWrong} PTS)`, bx + btn.w / 2, by + 35);
     } else {
-      ctx.fillStyle = isHovered ? "#7dd3fc" : "#88a9c9";
+      ctx.fillStyle = isHovered ? "#67e8f9" : "#88a9c9";
       ctx.fillText(
-        isHovered ? "PRESS SPACE OR CLICK" : "CHECKPOINT READY",
-        btn.x + btn.w / 2,
-        btn.y + 36
+        isHovered ? "PRESS SPACE OR CLICK >" : "CHECKPOINT READY",
+        bx + btn.w / 2,
+        by + 35
       );
     }
     ctx.restore();
   });
+
+  // Clear Level 2 Task Instructions Card in bottom-center open gap (520..704, y: 386..444)
+  const taskHints = {
+    "Scan System": "Run deep core diagnostics",
+    "Identify Errors": "Locate corrupted sectors",
+    "Select Restore Point": "Lock clean snapshot #RP",
+    "Verify System Files": "Check integrity hashes",
+    "Restart System": "Reboot & finalize core"
+  };
+  const isL2Done = currentStepIndex >= totalSteps;
+  drawRoundedPanel(
+    520,
+    386,
+    184,
+    58,
+    7,
+    "rgba(3, 11, 28, 0.92)",
+    isL2Done ? "#22c55e" : "rgba(0, 212, 255, 0.45)",
+    null
+  );
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = isL2Done ? "#4ade80" : "#00d4ff";
+  ctx.font = "bold 9.5px Consolas, monospace";
+  ctx.fillText(
+    isL2Done ? "ALL TASKS COMPLETE" : `CURRENT TASK (${currentStepIndex + 1}/${totalSteps})`,
+    612,
+    399
+  );
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText(isL2Done ? "System Restored!" : expectedLabel, 612, 416);
+  ctx.fillStyle = isL2Done ? "#86efac" : "#88a9c9";
+  ctx.font = "9.5px Consolas, monospace";
+  ctx.fillText(
+    isL2Done ? "Core online & secured" : taskHints[expectedLabel] || "Activate checkpoint",
+    612,
+    433
+  );
+  ctx.restore();
 
   drawHazards();
 
@@ -2975,15 +3107,15 @@ function drawLevel2CyberArena() {
     ctx.restore();
   }
 
-  // Prominent Hazard Collision Warning Banner inside the open top-center gap
+  // Top-center gap (520, 98, 184, 46): shows Hazard Alert on hit, else Level 2 Recovery Progress
   if (hazardWarningTimer > 0) {
     drawRoundedPanel(
       520,
       98,
       184,
-      38,
+      46,
       6,
-      "rgba(127, 29, 29, 0.94)",
+      "rgba(127, 29, 29, 0.95)",
       "#ff4d6d",
       "#ff4d6d"
     );
@@ -2991,11 +3123,60 @@ function drawLevel2CyberArena() {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "#ffe4e6";
-    ctx.font = "bold 11.5px Consolas, monospace";
-    ctx.fillText("! HAZARD HIT !", 612, 110);
+    ctx.font = "bold 12px Consolas, monospace";
+    ctx.fillText("! HAZARD HIT !", 612, 114);
     ctx.fillStyle = "#fda4af";
     ctx.font = "bold 10.5px Consolas, monospace";
-    ctx.fillText("-25 PTS", 612, 125);
+    ctx.fillText("-25 PTS // EVADE", 612, 130);
+    ctx.restore();
+  } else {
+    drawRoundedPanel(
+      520,
+      98,
+      184,
+      46,
+      6,
+      "rgba(3, 11, 28, 0.92)",
+      isL2Done ? "#22c55e" : "rgba(0, 212, 255, 0.45)",
+      null
+    );
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isL2Done ? "#4ade80" : "#7dd3fc";
+    ctx.font = "bold 9.5px Consolas, monospace";
+    ctx.fillText(
+      `PROGRESS: ${currentStepIndex}/${totalSteps} (${Math.round(displayProgressRatio * 100)}%)`,
+      612,
+      111
+    );
+
+    const pipW = 28;
+    const pipGap = 5;
+    const pipStartX = 532;
+    for (let s = 0; s < totalSteps; s++) {
+      const done = s < currentStepIndex;
+      const active = s === currentStepIndex && !isL2Done;
+      const px = pipStartX + s * (pipW + pipGap);
+      ctx.fillStyle = done
+        ? "#22c55e"
+        : active
+          ? "rgba(0, 212, 255, 0.25)"
+          : "rgba(15, 23, 42, 0.85)";
+      ctx.strokeStyle = done
+        ? "#4ade80"
+        : active
+          ? "#00e5ff"
+          : "rgba(136, 169, 201, 0.35)";
+      ctx.lineWidth = active ? 1.5 : 1;
+      addRoundedRectPath(px, 122, pipW, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = done ? "#031208" : active ? "#ffffff" : "#88a9c9";
+      ctx.font = "bold 8.5px Consolas, monospace";
+      ctx.fillText(`S${s + 1}`, px + pipW / 2, 129.5);
+    }
     ctx.restore();
   }
 }
@@ -3004,41 +3185,76 @@ function drawHazards() {
   ctx.save();
 
   hazards.forEach((hazard, index) => {
-    const pulse = 1 + Math.sin(animationTime * 8 + index) * 0.16;
+    const pulse = 1 + Math.sin(animationTime * 8 + index) * 0.14;
+    const spin = animationTime * (index % 2 === 0 ? 5.5 : -5.5);
+
+    // Subtle velocity motion trail behind moving firewall drone
+    const speedMag = Math.hypot(hazard.vx, hazard.vy);
+    if (speedMag > 0) {
+      const tx = hazard.x - (hazard.vx / speedMag) * 18;
+      const ty = hazard.y - (hazard.vy / speedMag) * 18;
+      const trailGrad = ctx.createLinearGradient(tx, ty, hazard.x, hazard.y);
+      trailGrad.addColorStop(0, "rgba(255, 46, 99, 0)");
+      trailGrad.addColorStop(1, "rgba(255, 46, 99, 0.42)");
+      ctx.strokeStyle = trailGrad;
+      ctx.lineWidth = hazard.radius * 1.1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(hazard.x, hazard.y);
+      ctx.stroke();
+    }
 
     // Outer danger aura
-    ctx.fillStyle = "rgba(255, 46, 99, 0.18)";
+    ctx.fillStyle = "rgba(255, 46, 99, 0.16)";
     ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius * 1.65 * pulse, 0, Math.PI * 2);
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 1.75 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pulsing warning ring
+    // Dashed rotating targeting ring
+    ctx.save();
+    ctx.translate(hazard.x, hazard.y);
+    ctx.rotate(spin * 0.5);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = "rgba(255, 140, 66, 0.78)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, hazard.radius * 1.32, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Rotating sharp triangular plasma blades
+    ctx.fillStyle = "#ff8c42";
+    for (let a = 0; a < 4; a++) {
+      ctx.save();
+      ctx.rotate(spin + (a * Math.PI) / 2);
+      ctx.beginPath();
+      ctx.moveTo(hazard.radius * 0.65, -3);
+      ctx.lineTo(hazard.radius + 6, 0);
+      ctx.lineTo(hazard.radius * 0.65, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Pulsing crimson containment ring
     ctx.strokeStyle = "#ff2e63";
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.shadowColor = "#ff2e63";
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.arc(hazard.x, hazard.y, hazard.radius * pulse, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Rotating orange/crimson danger blades
-    for (let a = 0; a < 4; a++) {
-      const angle = animationTime * 6 + (a * Math.PI) / 2;
-      const rx = hazard.x + Math.cos(angle) * (hazard.radius + 4);
-      const ry = hazard.y + Math.sin(angle) * (hazard.radius + 4);
-      ctx.fillStyle = "#ff8c42";
-      ctx.beginPath();
-      ctx.arc(rx, ry, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Inner core + warning symbol
-    ctx.fillStyle = "#ff2e63";
+    // Dark crimson metallic core + warning symbol
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#9f1239";
     ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.72, 0, Math.PI * 2);
+    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.78, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = "#fff1f2";
     ctx.font = "bold 11px Consolas, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
