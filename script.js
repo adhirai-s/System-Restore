@@ -34,6 +34,7 @@ const hudLevel = document.getElementById("hudLevel");
 const hudScorePanel = document.getElementById("hudScorePanel");
 const hudScore = document.getElementById("hudScore");
 const hudScoreDelta = document.getElementById("hudScoreDelta");
+const hudTimerPanel = document.getElementById("hudTimerPanel");
 const hudTimer = document.getElementById("hudTimer");
 const hudProgress = document.getElementById("hudProgress");
 const systemStatus = document.getElementById("systemStatus");
@@ -561,6 +562,13 @@ const dataParticles = Array.from({ length: 28 }, (_, index) => ({
 // =========================================
 // 5. HUD Sync & Level Setup Logic
 // =========================================
+function formatDigitalClock(totalSeconds) {
+  const safe = Math.max(0, Math.ceil(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
 function syncHud() {
   const config = LEVEL_CONFIGS[currentLevel];
   const isStart = gameState === "start";
@@ -569,7 +577,7 @@ function syncHud() {
 
   hudLevel.textContent = isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`;
   hudScore.textContent = `SCORE: ${score}`;
-  hudTimer.textContent = isStart ? "TIME: --" : `TIME: ${displaySeconds}s`;
+  hudTimer.textContent = isStart ? "--:--" : formatDigitalClock(timeLeft);
   hudProgress.textContent = isStart
     ? "PROGRESS: 0/0"
     : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
@@ -579,10 +587,13 @@ function syncHud() {
     hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
   }
 
-  hudTimer.classList.toggle(
-    "hud-pill--warning",
-    isActiveRun && displaySeconds <= 15
-  );
+  const isPaused = gameState === "paused";
+  const isLowTime = isActiveRun && !isPaused && displaySeconds <= 15;
+  const isUrgentTime = isActiveRun && !isPaused && displaySeconds <= 10;
+
+  hudTimerPanel.classList.toggle("hud-timer-panel--paused", isPaused);
+  hudTimerPanel.classList.toggle("hud-timer-panel--warning", isLowTime);
+  hudTimerPanel.classList.toggle("hud-timer-panel--urgent", isUrgentTime);
 
   pauseButton.disabled = !isActiveRun;
   pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
@@ -1378,16 +1389,16 @@ function drawCanvasProgressHeader() {
   // Level Title
   ctx.textAlign = "left";
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 12.5px Consolas, monospace";
-  ctx.fillText(config.title, 38, 33);
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText(config.title, 36, 33.5);
 
   // Mode Badge (Tutorial vs Cyber Challenge)
   const badgeColor = currentLevel === 1 ? "#38bdf8" : "#ff5c77";
-  drawRoundedPanel(314, 21, 138, 24, 12, "rgba(0, 212, 255, 0.1)", badgeColor, null);
+  drawRoundedPanel(280, 21, 122, 24, 12, "rgba(0, 212, 255, 0.1)", badgeColor, null);
   ctx.textAlign = "center";
   ctx.fillStyle = badgeColor;
-  ctx.font = "bold 10.5px Consolas, monospace";
-  ctx.fillText(config.badge, 383, 33.5);
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText(config.badge, 341, 33.5);
 
   // Modern Cyber-Tech Score Panel (with animated earn/loss highlight & delta chip)
   const scoreBoxBorder =
@@ -1407,7 +1418,7 @@ function drawCanvasProgressHeader() {
           : "rgba(0, 212, 255, 0.4)"
       : "rgba(0, 212, 255, 0.22)";
 
-  drawRoundedPanel(464, 17, 192, 32, 7, "#030a1a", scoreBoxBorder, scoreBoxGlow);
+  drawRoundedPanel(410, 17, 176, 32, 7, "#030a1a", scoreBoxBorder, scoreBoxGlow);
 
   // Score indicator dot
   ctx.fillStyle =
@@ -1417,18 +1428,18 @@ function drawCanvasProgressHeader() {
         ? "#ff4d6d"
         : "#00d4ff";
   ctx.beginPath();
-  ctx.arc(476, 33, 3.2, 0, Math.PI * 2);
+  ctx.arc(421, 33, 3, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.textAlign = "left";
   ctx.fillStyle = "#7dd3fc";
-  ctx.font = "bold 10.5px Consolas, monospace";
-  ctx.fillText("SCORE", 485, 33.5);
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText("SCORE", 429, 33.5);
 
   // Animated rolling score readout
   ctx.save();
   const valueScale = scoreDeltaTimer > 0.65 && isScoreGain ? 1 + scorePulse * 0.08 : 1;
-  ctx.translate(527, 33.5);
+  ctx.translate(468, 33.5);
   ctx.scale(valueScale, valueScale);
   ctx.fillStyle =
     scoreDeltaTimer > 0.2 && isScoreGain
@@ -1436,7 +1447,7 @@ function drawCanvasProgressHeader() {
       : scoreDeltaTimer > 0.2 && isScoreLoss
         ? "#fda4af"
         : "#ffffff";
-  ctx.font = "bold 15px Consolas, monospace";
+  ctx.font = "bold 14.5px Consolas, monospace";
   ctx.fillText(`${Math.round(displayScore)}`, 0, 0);
   ctx.restore();
 
@@ -1450,27 +1461,66 @@ function drawCanvasProgressHeader() {
     ctx.fillStyle = isScoreGain ? "rgba(34, 197, 94, 0.24)" : "rgba(255, 77, 109, 0.24)";
     ctx.strokeStyle = isScoreGain ? "#4ade80" : "#ff4d6d";
     ctx.lineWidth = 1.1;
-    addRoundedRectPath(600, 23 - slideY, 48, 20, 5);
+    addRoundedRectPath(534, 23 - slideY, 44, 20, 5);
     ctx.fill();
     ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.fillStyle = isScoreGain ? "#86efac" : "#fda4af";
-    ctx.font = "bold 10.5px Consolas, monospace";
-    ctx.fillText(deltaText, 624, 33.5 - slideY);
+    ctx.font = "bold 10px Consolas, monospace";
+    ctx.fillText(deltaText, 556, 33.5 - slideY);
     ctx.restore();
   }
+
+  // Modern Digital Clock Countdown Timer Panel (594..702)
+  const displaySecs = Math.ceil(timeLeft);
+  const isClockPaused = gameState === "paused";
+  const isClockLow =
+    (gameState === "playing" || gameState === "restarting") && displaySecs <= 15;
+  const lowPulse = isClockLow ? 0.55 + 0.45 * Math.sin(animationTime * 7.5) : 0;
+  const clockBorder = isClockPaused
+    ? "#f59e0b"
+    : isClockLow
+      ? "#ff4d6d"
+      : "rgba(0, 212, 255, 0.65)";
+  const clockGlow = isClockPaused
+    ? "rgba(245, 158, 11, 0.35)"
+    : isClockLow
+      ? `rgba(255, 77, 109, ${(0.38 + 0.42 * lowPulse).toFixed(2)})`
+      : "rgba(0, 212, 255, 0.28)";
+
+  drawRoundedPanel(594, 17, 108, 32, 7, "#020816", clockBorder, clockGlow);
+
+  // Subtle clock status LED dot on left of digital readout
+  const colonPulse =
+    gameState === "playing" ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(animationTime * 6.2)) : 1;
+  ctx.fillStyle = isClockPaused ? "#f59e0b" : isClockLow ? "#ff4d6d" : "#00d4ff";
+  ctx.globalAlpha = colonPulse;
+  ctx.beginPath();
+  ctx.arc(605, 33, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = isClockPaused ? "#fbbf24" : isClockLow ? "#fda4af" : "#7dd3fc";
+  ctx.font = "bold 9.5px Consolas, monospace";
+  ctx.fillText("TIME", 613, 33.5);
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = isClockPaused ? "#fde68a" : isClockLow ? "#fff1f2" : "#e6f9ff";
+  ctx.font = "bold 14.5px Consolas, monospace";
+  ctx.fillText(formatDigitalClock(timeLeft), 693, 33.5);
 
   // Segmented Recovery Progress Bar
   ctx.textAlign = "right";
   ctx.fillStyle = "#e6f4ff";
-  ctx.font = "bold 11.5px Consolas, monospace";
-  ctx.fillText(`PROGRESS: ${currentStepIndex}/${totalSteps}`, 762, 33.5);
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText(`STEP: ${currentStepIndex}/${totalSteps}`, 784, 33.5);
 
-  const barStartX = 772;
+  const barStartX = 792;
   const barY = 25;
-  const segmentGap = 5;
-  const totalBarWidth = 150;
+  const segmentGap = 4;
+  const totalBarWidth = 132;
   const segmentWidth = (totalBarWidth - segmentGap * (totalSteps - 1)) / totalSteps;
 
   for (let i = 0; i < totalSteps; i++) {
@@ -2346,7 +2396,7 @@ function drawPauseOverlay() {
   ctx.fillStyle = "#00d4ff";
   ctx.font = "bold 16px Consolas, monospace";
   ctx.fillText(
-    `LEVEL ${currentLevel}   |   SCORE: ${score}   |   TIME LEFT: ${Math.ceil(timeLeft)}s`,
+    `LEVEL ${currentLevel}   |   SCORE: ${score}   |   TIME LEFT: ${formatDigitalClock(timeLeft)}`,
     CANVAS_WIDTH / 2,
     290
   );

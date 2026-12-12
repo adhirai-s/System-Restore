@@ -19,7 +19,11 @@
           <span id="hudScore" class="hud-score__value">SCORE: 0</span>
           <span id="hudScoreDelta" class="hud-score__delta hidden" aria-live="polite"></span>
         </div>
-        <span id="hudTimer" class="hud-pill hud-pill--accent">TIME: --</span>
+        <div id="hudTimerPanel" class="hud-pill hud-timer-panel">
+          <span class="hud-timer__dot" aria-hidden="true"></span>
+          <span class="hud-timer__label">TIME</span>
+          <span id="hudTimer" class="hud-timer__clock">--:--</span>
+        </div>
         <span id="hudProgress" class="hud-pill">PROGRESS: 0/0</span>
       </div>
 

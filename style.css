@@ -143,6 +143,101 @@ body {
   box-shadow: 0 0 10px rgba(255, 77, 109, 0.3);
 }
 
+.hud-timer-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: linear-gradient(135deg, rgba(4, 18, 42, 0.94) 0%, rgba(2, 8, 20, 0.96) 100%);
+  border: 1px solid rgba(0, 212, 255, 0.56);
+  box-shadow:
+    0 0 12px rgba(0, 212, 255, 0.22),
+    inset 0 0 10px rgba(0, 212, 255, 0.08);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.hud-timer__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--neon-blue);
+  box-shadow: 0 0 8px var(--neon-blue);
+  flex-shrink: 0;
+}
+
+.hud-timer__label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #7dd3fc;
+}
+
+.hud-timer__clock {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: rgba(2, 8, 22, 0.92);
+  border: 1px solid rgba(0, 212, 255, 0.32);
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.86rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.1em;
+  color: #e6f9ff;
+  text-shadow: 0 0 9px rgba(0, 212, 255, 0.65);
+}
+
+.hud-timer-panel--paused {
+  border-color: rgba(245, 158, 11, 0.68);
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+}
+
+.hud-timer-panel--paused .hud-timer__dot {
+  background-color: #f59e0b;
+  box-shadow: 0 0 8px #f59e0b;
+}
+
+.hud-timer-panel--paused .hud-timer__clock {
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.42);
+  text-shadow: 0 0 8px rgba(245, 158, 11, 0.55);
+}
+
+.hud-timer-panel--warning {
+  background: linear-gradient(135deg, rgba(64, 10, 24, 0.94) 0%, rgba(22, 5, 14, 0.96) 100%);
+  border-color: #ff4d6d;
+  box-shadow:
+    0 0 16px rgba(255, 77, 109, 0.52),
+    inset 0 0 12px rgba(255, 77, 109, 0.14);
+}
+
+.hud-timer-panel--warning .hud-timer__dot {
+  background-color: #ff4d6d;
+  box-shadow: 0 0 10px #ff4d6d;
+}
+
+.hud-timer-panel--warning .hud-timer__label {
+  color: #fda4af;
+}
+
+.hud-timer-panel--warning .hud-timer__clock {
+  color: #fff1f2;
+  border-color: rgba(255, 77, 109, 0.65);
+  text-shadow: 0 0 10px rgba(255, 77, 109, 0.85);
+}
+
+.hud-timer-panel--urgent {
+  animation: hudTimerUrgent 0.85s ease-in-out infinite;
+}
+
+@keyframes hudTimerUrgent {
+  0%, 100% {
+    box-shadow: 0 0 14px rgba(255, 77, 109, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(255, 77, 109, 0.88);
+  }
+}
+
 .hud-score-panel {
   display: inline-flex;
   align-items: center;
