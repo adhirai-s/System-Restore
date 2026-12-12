@@ -2565,6 +2565,7 @@ function drawEndOverlay() {
   const fade = Math.min(1, Math.max(0.05, endOverlayFade));
   const slideOffset = (1 - fade) * 14;
   const isFinalVictory = gameState === "win";
+  const isGameOver = gameState === "gameover";
 
   let accentColor = "#00d4ff";
   let badgeText = "STAGE 1 CLEAR // TUTORIAL COMPLETE";
@@ -2576,19 +2577,19 @@ function drawEndOverlay() {
     badgeText = "ALL LEVELS COMPLETE // MISSION ACCOMPLISHED";
     titleText = "SYSTEM RESTORED!";
     congratsText = "Congratulations! Both recovery levels completed — core systems are online!";
-  } else if (gameState === "gameover") {
+  } else if (isGameOver) {
     accentColor = "#ff4d6d";
-    badgeText = `SYSTEM FAILURE // LEVEL ${currentLevel} TIMED OUT`;
-    titleText = "GAME OVER";
-    congratsText = `Time expired on Level ${currentLevel} before recovery finished. Try again!`;
+    badgeText = `ALERT // LEVEL ${currentLevel} TIMER EXPIRED`;
+    titleText = "SYSTEM RECOVERY FAILED";
+    congratsText = `Time expired on Level ${currentLevel}. Stay sharp — you've got this, try again!`;
   }
 
   ctx.save();
   ctx.globalAlpha = fade;
-  ctx.fillStyle = "rgba(2, 6, 16, 0.86)";
+  ctx.fillStyle = isGameOver ? "rgba(4, 7, 20, 0.88)" : "rgba(2, 6, 16, 0.86)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Celebration animation with expanding rings & glowing particles on Final Victory
+  // Smooth celebration or alert ambient particles behind the modal
   if (isFinalVictory) {
     for (let r = 0; r < 2; r++) {
       const ringPhase = (animationTime * 0.42 + r * 0.5) % 1;
@@ -2621,16 +2622,42 @@ function drawEndOverlay() {
         coreColor = `rgba(253, 224, 71, ${(0.88 * twinkle).toFixed(3)})`;
       }
 
-      // Soft outer glow halo
       ctx.fillStyle = haloColor;
       ctx.beginPath();
       ctx.arc(px, py, coreRadius * 3.1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Bright particle core
       ctx.fillStyle = coreColor;
       ctx.beginPath();
       ctx.arc(px, py, coreRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (isGameOver) {
+    // Subtle dark-navy red/cyan alert pulse ring & drifting sparks
+    const alertPhase = (animationTime * 0.5) % 1;
+    const alertAlpha = (1 - alertPhase) * 0.22;
+    ctx.strokeStyle = `rgba(255, 77, 109, ${alertAlpha})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, 120 + alertPhase * 280, 0, Math.PI * 2);
+    ctx.stroke();
+
+    for (let e = 0; e < 20; e++) {
+      const ex = ((e * 97 + Math.sin(animationTime * 1.4 + e) * 16) % (CANVAS_WIDTH - 28)) + 14;
+      const ey = ((e * 67 + animationTime * (14 + (e % 4) * 5)) % (CANVAS_HEIGHT - 24)) + 12;
+      const pulse = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(animationTime * 4 + e));
+      const isCyanSpark = e % 3 === 0;
+      ctx.fillStyle = isCyanSpark
+        ? `rgba(0, 212, 255, ${(0.18 * pulse).toFixed(3)})`
+        : `rgba(255, 77, 109, ${(0.2 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isCyanSpark
+        ? `rgba(125, 211, 252, ${(0.82 * pulse).toFixed(3)})`
+        : `rgba(253, 164, 175, ${(0.85 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2639,13 +2666,16 @@ function drawEndOverlay() {
 
   // Main cyber-tech victory / game-over card
   const modalGrad = ctx.createLinearGradient(200, 70, 200, 468);
-  modalGrad.addColorStop(0, isFinalVictory ? "#081f42" : "#08142a");
+  modalGrad.addColorStop(
+    0,
+    isFinalVictory ? "#081f42" : isGameOver ? "#11122e" : "#08142a"
+  );
   modalGrad.addColorStop(1, "#040a18");
   drawRoundedPanel(200, 70, 560, 398, 12, modalGrad, accentColor, accentColor);
 
-  // Decorative cyber corner brackets on Final Victory card
-  if (isFinalVictory) {
-    ctx.strokeStyle = "#67e8f9";
+  // Decorative cyber corner brackets (cyan on both Final Victory and Game Over for navy/red/cyan contrast)
+  if (isFinalVictory || isGameOver) {
+    ctx.strokeStyle = isGameOver ? "#00d4ff" : "#67e8f9";
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(202, 92);
@@ -2682,15 +2712,15 @@ function drawEndOverlay() {
   ctx.fillText(badgeText, CANVAS_WIDTH / 2, 96.5);
 
   // Main Title
-  ctx.fillStyle = isFinalVictory ? "#ffffff" : accentColor;
+  ctx.fillStyle = isFinalVictory ? "#ffffff" : isGameOver ? "#fff1f2" : accentColor;
   ctx.shadowColor = isFinalVictory ? "#00d4ff" : accentColor;
-  ctx.shadowBlur = isFinalVictory ? 20 : 16;
-  ctx.font = `bold ${isFinalVictory ? 31 : 28}px Consolas, monospace`;
+  ctx.shadowBlur = isFinalVictory ? 20 : 18;
+  ctx.font = `bold ${isFinalVictory ? 31 : isGameOver ? 27 : 28}px Consolas, monospace`;
   ctx.fillText(titleText, CANVAS_WIDTH / 2, 130);
 
   // Congratulatory / Status Message
   ctx.shadowBlur = 0;
-  ctx.fillStyle = gameState === "gameover" ? "#fecdd3" : "#e2f5ff";
+  ctx.fillStyle = isGameOver ? "#e2f5ff" : "#e2f5ff";
   ctx.font = "12px Consolas, monospace";
   ctx.fillText(congratsText, CANVAS_WIDTH / 2, 158);
 
@@ -2702,8 +2732,12 @@ function drawEndOverlay() {
     30,
     7,
     "rgba(3, 10, 24, 0.92)",
-    isFinalVictory ? "rgba(0, 212, 255, 0.58)" : "rgba(0, 212, 255, 0.34)",
-    isFinalVictory ? "rgba(0, 212, 255, 0.25)" : null
+    isGameOver
+      ? "rgba(0, 212, 255, 0.52)"
+      : isFinalVictory
+        ? "rgba(0, 212, 255, 0.58)"
+        : "rgba(0, 212, 255, 0.34)",
+    isFinalVictory || isGameOver ? "rgba(0, 212, 255, 0.22)" : null
   );
   ctx.fillStyle = isFinalVictory ? "#67e8f9" : "#00d4ff";
   ctx.font = "bold 14.5px Consolas, monospace";
@@ -2805,7 +2839,7 @@ function drawEndOverlay() {
       modalRightRect,
       "Main Menu",
       hoveredButtonId === modalRightRect.id,
-      isFinalVictory ? "#7dd3fc" : "#88a9c9"
+      isFinalVictory || isGameOver ? "#7dd3fc" : "#88a9c9"
     );
   }
 
@@ -4222,7 +4256,11 @@ canvas.addEventListener("click", (event) => {
   } else if (gameState === "win" || gameState === "gameover") {
     if (hitButton.id === modalLeftRect.id) {
       playButtonClickSound();
-      restartFullGame();
+      if (gameState === "gameover") {
+        restartCurrentLevel();
+      } else {
+        restartFullGame();
+      }
     } else if (hitButton.id === modalRightRect.id) {
       returnToMainMenu();
       playButtonClickSound();
