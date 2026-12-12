@@ -144,11 +144,33 @@
             </svg>
           </div>
 
-          <p class="system-tag">CORE DIAGNOSTIC BOOT // BIOS v2.4</p>
+          <div class="loading-status-badge">
+            <span class="loading-status-dot" aria-hidden="true"></span>
+            <span id="loadingStatusHeading">SYSTEM INITIALIZING</span>
+          </div>
           <h2 class="loading-title">SYSTEM RESTORE</h2>
           <div class="menu-title-line loading-title-line" aria-hidden="true"></div>
 
-          <p id="loadingMessage" class="loading-message">Initializing recovery kernel...</p>
+          <ul id="bootStepsList" class="boot-steps" aria-label="System startup checklist">
+            <li class="boot-step boot-step--active" data-boot-step="0">
+              <span class="boot-step__badge">[&gt;&gt;]</span>
+              <span class="boot-step__text">Checking system files...</span>
+            </li>
+            <li class="boot-step" data-boot-step="1">
+              <span class="boot-step__badge">[..]</span>
+              <span class="boot-step__text">Loading recovery tools...</span>
+            </li>
+            <li class="boot-step" data-boot-step="2">
+              <span class="boot-step__badge">[..]</span>
+              <span class="boot-step__text">Initializing security...</span>
+            </li>
+            <li class="boot-step" data-boot-step="3">
+              <span class="boot-step__badge">[..]</span>
+              <span class="boot-step__text">System ready.</span>
+            </li>
+          </ul>
+
+          <p id="loadingMessage" class="loading-message">Checking system files...</p>
 
           <div class="loading-progress-wrap">
             <div

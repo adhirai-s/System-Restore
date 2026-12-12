@@ -5,10 +5,14 @@ const canvas = document.getElementById("gameCanvas");
 const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
 
 const loadingScreen = document.getElementById("loadingScreen");
+const loadingStatusHeading = document.getElementById("loadingStatusHeading");
 const loadingProgressBar = document.getElementById("loadingProgressBar");
 const loadingBarFill = document.getElementById("loadingBarFill");
 const loadingPercent = document.getElementById("loadingPercent");
 const loadingMessage = document.getElementById("loadingMessage");
+const bootStepNodes = loadingScreen
+  ? Array.from(loadingScreen.querySelectorAll("[data-boot-step]"))
+  : [];
 const skipLoadingBtn = document.getElementById("skipLoadingBtn");
 
 const startScreen = document.getElementById("startScreen");
@@ -133,10 +137,10 @@ let lastActionTimestamp = 0;
 let hasInitializedListeners = false;
 
 const BOOT_INIT_STEPS = [
-  { threshold: 0, text: "Powering diagnostic core..." },
-  { threshold: 25, text: "Initializing recovery kernel..." },
-  { threshold: 55, text: "Mounting restore modules & sensors..." },
-  { threshold: 85, text: "System interface ready." }
+  { threshold: 0, text: "Checking system files..." },
+  { threshold: 30, text: "Loading recovery tools..." },
+  { threshold: 62, text: "Initializing security..." },
+  { threshold: 92, text: "System ready." }
 ];
 
 // Performance caches (offscreen backgrounds, gradients, HUD diff state, layout rect)
@@ -5047,24 +5051,43 @@ function cleanupGameLoopsAndTimers() {
   pressedButtonId = null;
 }
 
-function getBootMessageForPercent(percent) {
-  let msg = BOOT_INIT_STEPS[0].text;
+function getBootStepIndexForPercent(percent) {
+  let activeIdx = 0;
   for (let i = 0; i < BOOT_INIT_STEPS.length; i++) {
     if (percent >= BOOT_INIT_STEPS[i].threshold) {
-      msg = BOOT_INIT_STEPS[i].text;
+      activeIdx = i;
     }
   }
-  return msg;
+  return activeIdx;
 }
 
 function updateLoadingProgress(percent) {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  const activeIdx = getBootStepIndexForPercent(clamped);
+  const activeStep = BOOT_INIT_STEPS[activeIdx];
+
   if (loadingBarFill) {
     loadingBarFill.style.width = `${clamped}%`;
   }
   safeSetText(loadingPercent, `${clamped}%`);
-  safeSetText(loadingMessage, getBootMessageForPercent(clamped));
+  safeSetText(loadingMessage, activeStep ? activeStep.text : "System ready.");
+  safeSetText(
+    loadingStatusHeading,
+    clamped >= 100 ? "SYSTEM READY" : "SYSTEM INITIALIZING"
+  );
   safeSetAttr(loadingProgressBar, "aria-valuenow", String(clamped));
+
+  for (let i = 0; i < bootStepNodes.length; i++) {
+    const node = bootStepNodes[i];
+    const isDone = i < activeIdx || clamped >= 100;
+    const isActive = !isDone && i === activeIdx;
+    node.classList.toggle("boot-step--done", isDone);
+    node.classList.toggle("boot-step--active", isActive);
+    const badge = node.querySelector(".boot-step__badge");
+    if (badge) {
+      badge.textContent = isDone ? "[OK]" : isActive ? "[>>]" : "[..]";
+    }
+  }
 }
 
 function completeBootSequence() {
@@ -5095,7 +5118,7 @@ function completeBootSequence() {
 }
 
 function startBootSequence() {
-  if (!loadingScreen) {
+  if (!loadingScreen || hasCompletedBootSequence) {
     hasCompletedBootSequence = true;
     return;
   }
@@ -5103,7 +5126,7 @@ function startBootSequence() {
   const prefersReducedMotion =
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const bootDurationMs = prefersReducedMotion ? 260 : 1350;
+  const bootDurationMs = prefersReducedMotion ? 260 : 1850;
   const bootStart = performance.now();
   let lastShownPercent = -1;
 

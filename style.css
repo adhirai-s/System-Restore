@@ -673,25 +673,99 @@ body {
 }
 
 .loading-title {
-  font-size: clamp(1.45rem, 3vw, 2.2rem);
+  font-size: clamp(1.35rem, 2.8vw, 2rem);
   font-weight: 800;
   letter-spacing: 0.16em;
   color: #ffffff;
   text-shadow:
     0 0 10px var(--neon-blue),
-    0 0 24px rgba(0, 212, 255, 0.72);
-  margin-bottom: 6px;
+    0 0 24px rgba(0, 212, 255, 0.72),
+    0 0 38px rgba(29, 140, 248, 0.45);
+  margin-bottom: 5px;
 }
 
 .loading-title-line {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
+}
+
+.loading-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 11px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: rgba(29, 140, 248, 0.16);
+  border: 1px solid rgba(0, 212, 255, 0.58);
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.28);
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #67e8f9;
+}
+
+.loading-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #00d4ff;
+  box-shadow: 0 0 9px #00d4ff;
+  animation: bootCorePulse 0.7s ease-in-out infinite alternate;
+}
+
+.boot-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  text-align: left;
+  background: rgba(2, 9, 24, 0.88);
+  border: 1px solid rgba(0, 212, 255, 0.34);
+  border-radius: 8px;
+  font-family: "Consolas", "Courier New", monospace;
+}
+
+.boot-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: clamp(0.66rem, 0.88vw, 0.73rem);
+  color: #88a9c9;
+  transition: color 0.18s ease, text-shadow 0.18s ease;
+}
+
+.boot-step__badge {
+  font-weight: 800;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+.boot-step--active {
+  color: #e6f9ff;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(0, 212, 255, 0.48);
+}
+
+.boot-step--active .boot-step__badge {
+  color: #00d4ff;
+}
+
+.boot-step--done {
+  color: #86efac;
+}
+
+.boot-step--done .boot-step__badge {
+  color: #4ade80;
 }
 
 .loading-message {
-  min-height: 1.4em;
-  margin-bottom: 10px;
+  min-height: 1.3em;
+  margin-bottom: 8px;
   font-family: "Consolas", "Courier New", monospace;
-  font-size: clamp(0.75rem, 1.05vw, 0.86rem);
+  font-size: clamp(0.74rem, 1vw, 0.84rem);
   font-weight: 700;
   letter-spacing: 0.05em;
   color: #bae6fd;
