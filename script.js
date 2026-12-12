@@ -1536,53 +1536,206 @@ function drawCentralMonitor(monX, monY, monW, monH) {
   const config = LEVEL_CONFIGS[currentLevel];
   const totalSteps = config.steps.length;
   const isHealthy = currentStepIndex === totalSteps;
+  const progressRatio = totalSteps > 0 ? currentStepIndex / totalSteps : 0;
   const shakeX = monitorShakeTimer > 0 ? Math.sin(animationTime * 60) * 4 : 0;
   const shakeY = monitorShakeTimer > 0 ? Math.cos(animationTime * 48) * 2 : 0;
 
   const x = monX + shakeX;
   const y = monY + shakeY;
 
-  let bezelColor = currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
-  if (isHealthy) bezelColor = "#22c55e";
-  if (monitorShakeTimer > 0) bezelColor = "#ff4d6d";
+  const isErrorFlash = monitorShakeTimer > 0;
+  const frameGlow = isErrorFlash
+    ? "#ff4d6d"
+    : isHealthy
+      ? "#22c55e"
+      : "#00d4ff";
+  const accentCyan = isErrorFlash ? "#ff4d6d" : "#00d4ff";
 
-  // Monitor outer bezel
-  drawRoundedPanel(x, y, monW, monH, 10, "#061024", bezelColor, bezelColor);
+  // Soft outer aura behind monitor frame
+  ctx.save();
+  const auraGrad = ctx.createRadialGradient(
+    x + monW / 2,
+    y + monH / 2,
+    monW * 0.15,
+    x + monW / 2,
+    y + monH / 2,
+    monW * 0.7
+  );
+  auraGrad.addColorStop(
+    0,
+    isErrorFlash
+      ? "rgba(255, 77, 109, 0.22)"
+      : isHealthy
+        ? "rgba(34, 197, 94, 0.2)"
+        : "rgba(0, 212, 255, 0.18)"
+  );
+  auraGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
+  ctx.fillStyle = auraGrad;
+  ctx.fillRect(x - 24, y - 16, monW + 48, monH + 40);
+
+  // Subtle side mounting lugs (modern cyber-tech hardware chassis)
+  ctx.fillStyle = "#081938";
+  ctx.strokeStyle = "rgba(0, 212, 255, 0.5)";
+  ctx.lineWidth = 1.2;
+  addRoundedRectPath(x - 5, y + 30, 6, 34, 2);
+  ctx.fill();
+  ctx.stroke();
+  addRoundedRectPath(x + monW - 1, y + 30, 6, 34, 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Monitor outer dark-navy metallic bezel with subtle cyan neon glow
+  const bezelGrad = ctx.createLinearGradient(x, y, x, y + monH);
+  bezelGrad.addColorStop(0, "#0b1e42");
+  bezelGrad.addColorStop(1, "#040b1d");
+  drawRoundedPanel(x, y, monW, monH, 12, bezelGrad, frameGlow, frameGlow);
+
+  // Cyber corner tech brackets on outer frame
+  ctx.save();
+  ctx.strokeStyle = isHealthy ? "#4ade80" : isErrorFlash ? "#ff758f" : "#67e8f9";
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = frameGlow;
+  ctx.shadowBlur = 8;
+  const bLen = 14;
+  // Top-left
+  ctx.beginPath();
+  ctx.moveTo(x + 2, y + bLen);
+  ctx.lineTo(x + 2, y + 2);
+  ctx.lineTo(x + bLen, y + 2);
+  // Top-right
+  ctx.moveTo(x + monW - bLen, y + 2);
+  ctx.lineTo(x + monW - 2, y + 2);
+  ctx.lineTo(x + monW - 2, y + bLen);
+  // Bottom-left
+  ctx.moveTo(x + 2, y + monH - bLen);
+  ctx.lineTo(x + 2, y + monH - 2);
+  ctx.lineTo(x + bLen, y + monH - 2);
+  // Bottom-right
+  ctx.moveTo(x + monW - bLen, y + monH - 2);
+  ctx.lineTo(x + monW - 2, y + monH - 2);
+  ctx.lineTo(x + monW - 2, y + monH - bLen);
+  ctx.stroke();
+  ctx.restore();
 
   // Inner glass screen
-  const pad = 12;
+  const pad = 11;
   const scrX = x + pad;
   const scrY = y + pad;
   const scrW = monW - pad * 2;
-  const scrH = monH - pad * 2 - 10;
+  const scrH = monH - pad * 2 - 12;
 
-  drawRoundedPanel(scrX, scrY, scrW, scrH, 6, "#020713", "rgba(0, 212, 255, 0.35)", null);
+  drawRoundedPanel(
+    scrX,
+    scrY,
+    scrW,
+    scrH,
+    6,
+    "#020816",
+    isHealthy ? "rgba(34, 197, 94, 0.5)" : "rgba(0, 212, 255, 0.45)",
+    null
+  );
 
   ctx.save();
   // Clip animations inside the monitor screen
   addRoundedRectPath(scrX + 1, scrY + 1, scrW - 2, scrH - 2, 5);
   ctx.clip();
 
+  // Subtle diagnostic grid inside monitor
+  ctx.strokeStyle = "rgba(0, 212, 255, 0.08)";
+  ctx.lineWidth = 1;
+  for (let gx = scrX + 28; gx < scrX + scrW; gx += 28) {
+    ctx.beginPath();
+    ctx.moveTo(gx, scrY + 20);
+    ctx.lineTo(gx, scrY + scrH);
+    ctx.stroke();
+  }
+  for (let gy = scrY + 38; gy < scrY + scrH; gy += 22) {
+    ctx.beginPath();
+    ctx.moveTo(scrX, gy);
+    ctx.lineTo(scrX + scrW, gy);
+    ctx.stroke();
+  }
+
   // Subtle CRT scanlines
-  ctx.fillStyle = "rgba(0, 212, 255, 0.05)";
+  ctx.fillStyle = "rgba(0, 212, 255, 0.04)";
   for (let sy = scrY; sy < scrY + scrH; sy += 6) {
     ctx.fillRect(scrX, sy, scrW, 2);
   }
 
   // Moving cyber scan beam inside monitor
-  const scanY = scrY + ((animationTime * 75) % (scrH + 20)) - 10;
+  const scanY = scrY + 20 + ((animationTime * 75) % (scrH - 10));
   const scanGrad = ctx.createLinearGradient(0, scanY - 12, 0, scanY + 12);
   scanGrad.addColorStop(0, "rgba(0, 212, 255, 0)");
-  scanGrad.addColorStop(0.5, isHealthy ? "rgba(34, 197, 94, 0.22)" : "rgba(0, 212, 255, 0.2)");
+  scanGrad.addColorStop(0.5, isHealthy ? "rgba(34, 197, 94, 0.2)" : "rgba(0, 212, 255, 0.18)");
   scanGrad.addColorStop(1, "rgba(0, 212, 255, 0)");
   ctx.fillStyle = scanGrad;
   ctx.fillRect(scrX, scanY - 12, scrW, 24);
 
-  // Flickering glitch bars while damaged
+  // Diagonal glass reflection sheen
+  ctx.fillStyle = "rgba(125, 211, 252, 0.04)";
+  ctx.beginPath();
+  ctx.moveTo(scrX, scrY);
+  ctx.lineTo(scrX + scrW * 0.45, scrY);
+  ctx.lineTo(scrX + scrW * 0.15, scrY + scrH);
+  ctx.lineTo(scrX, scrY + scrH);
+  ctx.closePath();
+  ctx.fill();
+
+  // Top OS Diagnostic Header Bar inside monitor
+  const topBarH = 20;
+  ctx.fillStyle = "#081c3e";
+  ctx.fillRect(scrX, scrY, scrW, topBarH);
+  ctx.strokeStyle = "rgba(0, 212, 255, 0.3)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(scrX, scrY + topBarH);
+  ctx.lineTo(scrX + scrW, scrY + topBarH);
+  ctx.stroke();
+
+  // Window control dots
+  const dotColors = ["#ff4d6d", "#f59e0b", "#00d4ff"];
+  dotColors.forEach((c, idx) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(scrX + 11 + idx * 9, scrY + 10, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 9.5px Consolas, monospace";
+  ctx.fillText("SYS_CORE // RECOVERY", scrX + 38, scrY + 10.5);
+
+  // Status badge on right of top bar
+  const badgeText = isHealthy
+    ? "RESTORED"
+    : currentStepIndex > 0
+      ? "REPAIRING"
+      : "DAMAGED";
+  const badgeColor = isHealthy ? "#22c55e" : currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
+  const badgeFill = isHealthy
+    ? "rgba(34, 197, 94, 0.2)"
+    : currentStepIndex > 0
+      ? "rgba(0, 212, 255, 0.18)"
+      : "rgba(255, 77, 109, 0.2)";
+  ctx.fillStyle = badgeFill;
+  ctx.strokeStyle = badgeColor;
+  ctx.lineWidth = 1;
+  addRoundedRectPath(scrX + scrW - 72, scrY + 3, 66, 14, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillStyle = badgeColor;
+  ctx.font = "bold 8.5px Consolas, monospace";
+  ctx.fillText(badgeText, scrX + scrW - 39, scrY + 10.5);
+
+  // Flickering glitch bar while damaged
   if (!isHealthy) {
-    const glitchY = scrY + 26 + Math.sin(animationTime * 15) * 14;
-    ctx.fillStyle = "rgba(255, 77, 109, 0.14)";
-    ctx.fillRect(scrX + 8, glitchY, scrW - 16, 8);
+    const glitchY = scrY + 30 + Math.sin(animationTime * 15) * 10;
+    ctx.fillStyle = "rgba(255, 77, 109, 0.11)";
+    ctx.fillRect(scrX + 8, glitchY, scrW - 16, 6);
   }
 
   // Active pulse ring on step completion
@@ -1595,7 +1748,11 @@ function drawCentralMonitor(monX, monY, monW, monH) {
     ctx.stroke();
   }
 
-  // Screen Header & Main State
+  // Screen Main Content Area (strictly between topBar and subsystem chips)
+  const midTop = scrY + topBarH + 4;
+  const midBot = scrY + scrH - 32;
+  const midH = midBot - midTop;
+
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   const animProgress =
@@ -1614,22 +1771,22 @@ function drawCentralMonitor(monX, monY, monW, monH) {
   } else if (activeMonitorAnim === "verify" && activeMonitorAnimTimer > 0) {
     drawMonitorVerifyAnim(scrX, scrY, scrW, scrH, animProgress);
   } else {
-    ctx.fillStyle = isHealthy ? "#22c55e" : currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
-    ctx.font = `bold ${monW > 270 ? 17 : 14}px Consolas, monospace`;
+    ctx.fillStyle = isHealthy ? "#22c55e" : currentStepIndex > 0 ? "#00d4ff" : "#ff5c77";
+    ctx.font = `bold ${monW > 315 ? 16 : 14.5}px Consolas, monospace`;
     const mainHeadline = isHealthy
       ? "SYSTEM RESTORED"
       : currentStepIndex === 0
         ? "! SYSTEM DAMAGED !"
         : `REPAIRING (${currentStepIndex}/${totalSteps})`;
-    ctx.fillText(mainHeadline, scrX + scrW / 2, scrY + 34);
+    ctx.fillText(mainHeadline, scrX + scrW / 2, midTop + midH * 0.21);
 
     // Live animated diagnostic waveform
     ctx.strokeStyle = isHealthy ? "#4ade80" : currentStepIndex > 0 ? "#00d4ff" : "#ff4d6d";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    const waveY = scrY + scrH * 0.38;
+    const waveY = midTop + midH * 0.42;
     for (let wx = 16; wx <= scrW - 16; wx += 6) {
-      const amp = isHealthy ? 4 : currentStepIndex === 0 ? 10 : 7;
+      const amp = isHealthy ? 4 : currentStepIndex === 0 ? 7.5 : 6;
       const freq = isHealthy ? 0.08 : 0.18;
       const wy = waveY + Math.sin(wx * freq + animationTime * 8) * amp;
       if (wx === 16) ctx.moveTo(scrX + wx, wy);
@@ -1637,73 +1794,106 @@ function drawCentralMonitor(monX, monY, monW, monH) {
     }
     ctx.stroke();
 
-    // Display active system error(s) directly on the monitor screen
+    // Clear in-screen recovery progress bar
+    const barW = scrW - 44;
+    const barX = scrX + 22;
+    const barY = midTop + midH * 0.59;
+    const barH = 10;
+    addRoundedRectPath(barX, barY, barW, barH, 5);
+    ctx.fillStyle = "#06152e";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0, 212, 255, 0.42)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const fillW = Math.max(progressRatio > 0 ? 10 : 0, barW * progressRatio);
+    if (fillW > 0) {
+      addRoundedRectPath(barX + 1, barY + 1, fillW - 2, barH - 2, 4);
+      ctx.fillStyle = isHealthy ? "#22c55e" : "#00d4ff";
+      ctx.fill();
+    }
+
+    // Active error / progress readout directly inside the monitor
     const activeError = config.errors[currentStepIndex];
-    const remainingCount = totalSteps - currentStepIndex;
-    ctx.font = `bold ${monW > 270 ? 11.5 : 10}px Consolas, monospace`;
+    const pct = Math.round(progressRatio * 100);
+    ctx.font = `bold ${monW > 315 ? 11 : 10}px Consolas, monospace`;
     if (isHealthy) {
       ctx.fillStyle = "#86efac";
-      ctx.fillText("ALL ERRORS CLEARED - SYSTEM OK", scrX + scrW / 2, scrY + scrH - 58);
+      ctx.fillText("RECOVERY: 100% - ALL ERRORS CLEARED", scrX + scrW / 2, midTop + midH * 0.87);
     } else if (activeError) {
       ctx.fillStyle = "#fda4af";
       ctx.fillText(
-        `[${activeError.code}] ${activeError.text}`,
+        `[${activeError.code}] ${activeError.text} (${pct}%)`,
         scrX + scrW / 2,
-        scrY + scrH - 60
+        midTop + midH * 0.87
       );
-      if (remainingCount > 1 && monW > 270) {
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "10px Consolas, monospace";
-        ctx.fillText(
-          `${remainingCount} system errors active`,
-          scrX + scrW / 2,
-          scrY + scrH - 46
-        );
-      }
     }
   }
 
   // Subsystem status chips inside the monitor (react to every step!)
   const chipGap = 6;
   const chipCount = config.shortTags.length;
-  const chipAreaW = scrW - 24;
+  const chipAreaW = scrW - 20;
   const chipW = (chipAreaW - chipGap * (chipCount - 1)) / chipCount;
-  const chipY = scrY + scrH - 36;
+  const chipY = scrY + scrH - 28;
 
   config.shortTags.forEach((tag, i) => {
-    const cx = scrX + 12 + i * (chipW + chipGap);
+    const cx = scrX + 10 + i * (chipW + chipGap);
     const done = i < currentStepIndex;
-    ctx.fillStyle = done ? "rgba(34, 197, 94, 0.25)" : "rgba(255, 77, 109, 0.18)";
-    ctx.strokeStyle = done ? "#22c55e" : "rgba(255, 77, 109, 0.65)";
+    ctx.fillStyle = done ? "rgba(34, 197, 94, 0.24)" : "rgba(0, 212, 255, 0.1)";
+    ctx.strokeStyle = done ? "#22c55e" : "rgba(0, 212, 255, 0.48)";
     ctx.lineWidth = 1.2;
-    addRoundedRectPath(cx, chipY, chipW, 24, 4);
+    addRoundedRectPath(cx, chipY, chipW, 22, 4);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = done ? "#bbf7d0" : "#fecdd3";
-    ctx.font = `bold ${monW > 270 ? 10 : 8.5}px Consolas, monospace`;
+    ctx.fillStyle = done ? "#bbf7d0" : "#bae6fd";
+    ctx.font = `bold ${monW > 315 ? 10 : 8.5}px Consolas, monospace`;
     ctx.textBaseline = "middle";
-    ctx.fillText(tag, cx + chipW / 2, chipY + 12);
+    ctx.fillText(tag, cx + chipW / 2, chipY + 11.5);
   });
 
   ctx.restore();
 
-  // Monitor power LED on bottom bezel
+  // Monitor bottom bezel accent line & power LED
   ctx.save();
-  ctx.fillStyle = isHealthy ? "#22c55e" : "#00d4ff";
-  ctx.shadowColor = isHealthy ? "#22c55e" : "#00d4ff";
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 8px Consolas, monospace";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.fillText("CYBER-SYS // M-24", x + 16, y + monH - 8);
+
+  ctx.fillStyle = accentCyan;
+  ctx.shadowColor = accentCyan;
   ctx.shadowBlur = 8;
   ctx.beginPath();
-  ctx.arc(x + monW - 18, y + monH - 8, 3, 0, Math.PI * 2);
+  ctx.arc(x + monW - 18, y + monH - 8, 3.2, 0, Math.PI * 2);
   ctx.fill();
 
-  // Monitor stand & base dock
+  // Modern cyber monitor neck & glowing base dock
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "rgba(0, 212, 255, 0.28)";
-  ctx.fillRect(x + monW / 2 - 22, y + monH, 44, 16);
-  ctx.fillStyle = "rgba(0, 212, 255, 0.45)";
-  addRoundedRectPath(x + monW / 2 - 58, y + monH + 16, 116, 8, 4);
+  const neckW = 46;
+  const neckH = 14;
+  ctx.fillStyle = "#081c3e";
+  ctx.strokeStyle = "rgba(0, 212, 255, 0.65)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x + monW / 2 - neckW / 2 + 4, y + monH);
+  ctx.lineTo(x + monW / 2 + neckW / 2 - 4, y + monH);
+  ctx.lineTo(x + monW / 2 + neckW / 2 + 4, y + monH + neckH);
+  ctx.lineTo(x + monW / 2 - neckW / 2 - 4, y + monH + neckH);
+  ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  const baseW = 132;
+  ctx.fillStyle = "#0b244e";
+  ctx.strokeStyle = frameGlow;
+  ctx.shadowColor = frameGlow;
+  ctx.shadowBlur = 10;
+  addRoundedRectPath(x + monW / 2 - baseW / 2, y + monH + neckH, baseW, 8, 4);
+  ctx.fill();
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -1714,45 +1904,45 @@ function drawMonitorScanAnim(scrX, scrY, scrW, scrH, progress) {
   grad.addColorStop(0.5, "rgba(0, 212, 255, 0.45)");
   grad.addColorStop(1, "rgba(0, 212, 255, 0)");
   ctx.fillStyle = grad;
-  ctx.fillRect(scrX + 4, scrY + 4, scrW - 8, scrH - 44);
+  ctx.fillRect(scrX + 4, scrY + 22, scrW - 8, scrH - 54);
 
   ctx.strokeStyle = "#7dd3fc";
   ctx.lineWidth = 2.5;
   ctx.beginPath();
-  ctx.moveTo(beamX, scrY + 12);
-  ctx.lineTo(beamX, scrY + scrH - 42);
+  ctx.moveTo(beamX, scrY + 26);
+  ctx.lineTo(beamX, scrY + scrH - 34);
   ctx.stroke();
 
   ctx.fillStyle = "#00d4ff";
-  ctx.font = `bold ${scrW > 250 ? 15 : 12.5}px Consolas, monospace`;
-  ctx.fillText("SCANNING SYSTEM...", scrX + scrW / 2, scrY + 34);
+  ctx.font = `bold ${scrW > 280 ? 15 : 13}px Consolas, monospace`;
+  ctx.fillText("SCANNING SYSTEM...", scrX + scrW / 2, scrY + 44);
 
   ctx.fillStyle = "#bae6fd";
   ctx.font = "bold 12px Consolas, monospace";
   ctx.fillText(
     `DISK & MEMORY CHECK: ${Math.min(100, Math.round(progress * 100))}%`,
     scrX + scrW / 2,
-    scrY + scrH * 0.52
+    scrY + scrH * 0.56
   );
 }
 
 function drawMonitorErrorsAnim(scrX, scrY, scrW, scrH, config) {
   ctx.fillStyle = "#ff5c77";
-  ctx.font = `bold ${scrW > 250 ? 14.5 : 12}px Consolas, monospace`;
-  ctx.fillText("DETECTED SYSTEM ERRORS:", scrX + scrW / 2, scrY + 28);
+  ctx.font = `bold ${scrW > 280 ? 14.5 : 12.5}px Consolas, monospace`;
+  ctx.fillText("DETECTED SYSTEM ERRORS:", scrX + scrW / 2, scrY + 40);
 
   const visibleErrors = config.errors.slice(1, 4);
   visibleErrors.forEach((err, idx) => {
-    const ey = scrY + 52 + idx * 18;
+    const ey = scrY + 60 + idx * 17;
     ctx.fillStyle = "#fda4af";
-    ctx.font = `${scrW > 250 ? 11 : 9.5}px Consolas, monospace`;
+    ctx.font = `${scrW > 280 ? 11 : 9.8}px Consolas, monospace`;
     ctx.fillText(`[${err.code}] ${err.text}`, scrX + scrW / 2, ey);
   });
 }
 
 function drawMonitorRestoreAnim(scrX, scrY, scrW, scrH, progress) {
   const cx = scrX + scrW / 2;
-  const cy = scrY + scrH * 0.44;
+  const cy = scrY + scrH * 0.5;
   const ringR = 16 + Math.sin(progress * Math.PI) * 8;
 
   ctx.strokeStyle = "#22c55e";
@@ -1762,34 +1952,34 @@ function drawMonitorRestoreAnim(scrX, scrY, scrW, scrH, progress) {
   ctx.stroke();
 
   ctx.fillStyle = "#4ade80";
-  ctx.font = `bold ${scrW > 250 ? 14 : 11.5}px Consolas, monospace`;
-  ctx.fillText("RESTORE POINT SELECTED", cx, scrY + 28);
+  ctx.font = `bold ${scrW > 280 ? 14 : 12}px Consolas, monospace`;
+  ctx.fillText("RESTORE POINT SELECTED", cx, scrY + 40);
 
   ctx.fillStyle = "#bbf7d0";
   ctx.font = "bold 11px Consolas, monospace";
-  ctx.fillText("SNAPSHOT #RP-CLEAN LOCKED", cx, scrY + scrH - 52);
+  ctx.fillText("SNAPSHOT #RP-CLEAN LOCKED", cx, scrY + scrH - 40);
 }
 
 function drawMonitorVerifyAnim(scrX, scrY, scrW, scrH, progress) {
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 12.5px Consolas, monospace";
-  ctx.fillText("VERIFYING SYSTEM FILES...", scrX + scrW / 2, scrY + 30);
+  ctx.font = "bold 13px Consolas, monospace";
+  ctx.fillText("VERIFYING SYSTEM FILES...", scrX + scrW / 2, scrY + 40);
 
   const blocks = 6;
-  const blockW = 22;
+  const blockW = 24;
   const gap = 6;
   const startX = scrX + (scrW - (blocks * blockW + (blocks - 1) * gap)) / 2;
   const litCount = Math.ceil(progress * blocks);
 
   for (let i = 0; i < blocks; i++) {
     ctx.fillStyle = i < litCount ? "#22c55e" : "rgba(0, 212, 255, 0.2)";
-    addRoundedRectPath(startX + i * (blockW + gap), scrY + 50, blockW, 18, 4);
+    addRoundedRectPath(startX + i * (blockW + gap), scrY + scrH * 0.44, blockW, 18, 4);
     ctx.fill();
   }
 
   ctx.fillStyle = "#a7f3d0";
   ctx.font = "10.5px Consolas, monospace";
-  ctx.fillText("CHECKSUM INTEGRITY: PASS", scrX + scrW / 2, scrY + scrH - 48);
+  ctx.fillText("CHECKSUM INTEGRITY: PASS", scrX + scrW / 2, scrY + scrH - 40);
 }
 
 function drawMonitorRestartAnim(scrX, scrY, scrW, scrH, progress) {
@@ -1801,25 +1991,25 @@ function drawMonitorRestartAnim(scrX, scrY, scrW, scrH, progress) {
     ctx.strokeStyle = "#00d4ff";
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(cx, scrY + scrH * 0.42, 18, angle, angle + Math.PI * 1.4);
+    ctx.arc(cx, scrY + scrH * 0.5, 18, angle, angle + Math.PI * 1.4);
     ctx.stroke();
 
     ctx.fillStyle = "#00d4ff";
-    ctx.font = `bold ${scrW > 250 ? 15 : 12.5}px Consolas, monospace`;
-    ctx.fillText("RESTARTING SYSTEM...", cx, scrY + 30);
+    ctx.font = `bold ${scrW > 280 ? 15 : 13}px Consolas, monospace`;
+    ctx.fillText("RESTARTING SYSTEM...", cx, scrY + 40);
 
     const pct = Math.min(100, Math.round((progress / 0.65) * 100));
     ctx.fillStyle = "#bae6fd";
     ctx.font = "bold 11.5px Consolas, monospace";
-    ctx.fillText(`REBOOTING CORE: ${pct}%`, cx, scrY + scrH - 52);
+    ctx.fillText(`REBOOTING CORE: ${pct}%`, cx, scrY + scrH - 40);
   } else {
     ctx.fillStyle = "#22c55e";
-    ctx.font = `bold ${scrW > 250 ? 18 : 15}px Consolas, monospace`;
-    ctx.fillText("SYSTEM RESTORED", cx, scrY + scrH * 0.36);
+    ctx.font = `bold ${scrW > 280 ? 18 : 15.5}px Consolas, monospace`;
+    ctx.fillText("SYSTEM RESTORED", cx, scrY + scrH * 0.44);
 
     ctx.fillStyle = "#a7f3d0";
-    ctx.font = `bold ${scrW > 250 ? 12 : 10.5}px Consolas, monospace`;
-    ctx.fillText("ALL ERRORS CLEARED - REBOOT OK", cx, scrY + scrH * 0.56);
+    ctx.font = `bold ${scrW > 280 ? 12 : 11}px Consolas, monospace`;
+    ctx.fillText("ALL ERRORS CLEARED - REBOOT OK", cx, scrY + scrH * 0.62);
   }
 }
 
@@ -2109,15 +2299,15 @@ function drawLevel1CenterTutorial() {
   ctx.fillText("CENTRAL WORKSTATION // REPAIR TUTORIAL", 474, 88);
   ctx.restore();
 
-  // Central computer monitor
-  drawCentralMonitor(318, 102, 312, 210);
+  // Larger central computer monitor
+  drawCentralMonitor(306, 94, 336, 232);
 
   // Tutorial instruction card below the monitor
   drawRoundedPanel(
-    318,
-    348,
-    312,
-    92,
+    306,
+    356,
+    336,
+    88,
     8,
     "rgba(0, 212, 255, 0.08)",
     "rgba(0, 212, 255, 0.34)",
@@ -2127,15 +2317,15 @@ function drawLevel1CenterTutorial() {
   ctx.save();
   ctx.fillStyle = "#38bdf8";
   ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText("COMPUTER REPAIR TUTORIAL GUIDE:", 334, 370);
+  ctx.fillText("COMPUTER REPAIR TUTORIAL GUIDE:", 322, 375);
 
   ctx.fillStyle = "#e6f4ff";
   ctx.font = "11.5px Consolas, monospace";
-  ctx.fillText("Restore the PC in 4 logical steps:", 334, 392);
+  ctx.fillText("Restore the PC in 4 logical steps:", 322, 395);
 
   ctx.fillStyle = "#7dd3fc";
   ctx.font = "bold 11.5px Consolas, monospace";
-  ctx.fillText("1.Scan -> 2.Errors -> 3.Point -> 4.Reboot", 334, 414);
+  ctx.fillText("1.Scan -> 2.Errors -> 3.Point -> 4.Reboot", 322, 414);
 
   ctx.fillStyle = "#94a3b8";
   ctx.font = "10.5px Consolas, monospace";
@@ -2143,8 +2333,8 @@ function drawLevel1CenterTutorial() {
     lastCompletedStepName
       ? `Last step executed: ${lastCompletedStepName}`
       : "Click the matching step on the right panel.",
-    334,
-    432
+    322,
+    433
   );
   ctx.restore();
 }
@@ -2373,8 +2563,8 @@ function drawLevel2CyberArena() {
   ctx.setLineDash([]);
   ctx.restore();
 
-  // Central computer monitor right in the heart of the cyber arena
-  drawCentralMonitor(358, 168, 240, 166);
+  // Larger central computer monitor right in the heart of the cyber arena
+  drawCentralMonitor(328, 159, 300, 188);
 
   // Draw the 5 interactive recovery checkpoints around the central monitor
   buttons.forEach((btn) => {
