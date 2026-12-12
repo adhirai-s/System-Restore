@@ -109,6 +109,46 @@ function getLevelConfig(level = currentLevel) {
 let animationFrameId = null;
 let isMenuExiting = false;
 let lastActionTimestamp = 0;
+let hasInitializedListeners = false;
+
+// Performance caches (offscreen backgrounds, gradients, HUD diff state, layout rect)
+let cachedCanvasRect = null;
+const bgCacheCanvases = { 1: null, 2: null };
+const gradientCache = new Map();
+let cachedStepButtonRects = [];
+const hudRenderCache = {
+  levelText: null,
+  scoreText: null,
+  timerText: null,
+  progressText: null,
+  scoreDeltaHidden: null,
+  scoreGainLossCleared: false,
+  isPaused: null,
+  isLowTime: null,
+  isUrgentTime: null,
+  pauseDisabled: null,
+  pauseText: null,
+  restartDisabled: null,
+  menuDisabled: null,
+  ledState: null
+};
+
+function invalidateCanvasRect() {
+  cachedCanvasRect = null;
+}
+
+function getCachedLinearGradient(key, x0, y0, x1, y1, stops) {
+  if (!ctx) return null;
+  let grad = gradientCache.get(key);
+  if (!grad) {
+    grad = ctx.createLinearGradient(x0, y0, x1, y1);
+    for (let i = 0; i < stops.length; i++) {
+      grad.addColorStop(stops[i][0], stops[i][1]);
+    }
+    gradientCache.set(key, grad);
+  }
+  return grad;
+}
 
 function isRapidActionBlocked(cooldownMs = 160) {
   const now = performance.now();
@@ -722,15 +762,32 @@ const circuitPaths = [
   { points: [[810, 12], [810, 170], [875, 235], [875, 340]], pulseOffset: 0.8 },
   { points: [[280, 260], [340, 260]], pulseOffset: 0.12 },
   { points: [[615, 260], [685, 260]], pulseOffset: 0.72 }
-];
+].map((path) => {
+  const segmentLengths = [];
+  let totalLength = 0;
+  for (let i = 0; i < path.points.length - 1; i++) {
+    const segLen = Math.hypot(
+      path.points[i + 1][0] - path.points[i][0],
+      path.points[i + 1][1] - path.points[i][1]
+    );
+    segmentLengths.push(segLen);
+    totalLength += segLen;
+  }
+  return { ...path, segmentLengths, totalLength };
+});
 
-const dataParticles = Array.from({ length: 28 }, (_, index) => ({
-  x: (index * 97) % CANVAS_WIDTH,
-  y: (index * 61) % CANVAS_HEIGHT,
-  radius: (index % 3) + 1.2,
-  speedY: 0.25 + (index % 4) * 0.12,
-  alpha: 0.22 + (index % 5) * 0.08
-}));
+const dataParticles = Array.from({ length: 28 }, (_, index) => {
+  const alpha = 0.22 + (index % 5) * 0.08;
+  return {
+    x: (index * 97) % CANVAS_WIDTH,
+    y: (index * 61) % CANVAS_HEIGHT,
+    radius: (index % 3) + 1.2,
+    speedY: 0.25 + (index % 4) * 0.12,
+    alpha,
+    glowColor: `rgba(0, 212, 255, ${(alpha * 0.25).toFixed(3)})`,
+    coreColor: `rgba(125, 211, 252, ${alpha})`
+  };
+});
 
 // =========================================
 // 5. HUD Sync & Level Setup Logic
@@ -748,52 +805,101 @@ function syncHud() {
   const isActiveRun = gameState === "playing" || gameState === "paused";
   const displaySeconds = Math.max(0, Math.ceil(Number.isFinite(timeLeft) ? timeLeft : 0));
 
-  safeSetText(
-    hudLevel,
-    isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`
-  );
-  safeSetText(hudScore, `SCORE: ${score}`);
-  safeSetText(hudTimer, isStart ? "--:--" : formatDigitalClock(displaySeconds));
-  safeSetText(
-    hudProgress,
-    isStart
-      ? "PROGRESS: 0/0"
-      : `PROGRESS: ${currentStepIndex}/${config.steps.length}`
-  );
+  const nextLevelText = isStart ? "LEVEL: --" : `LEVEL: ${currentLevel} / ${TOTAL_LEVELS}`;
+  if (hudRenderCache.levelText !== nextLevelText) {
+    hudRenderCache.levelText = nextLevelText;
+    safeSetText(hudLevel, nextLevelText);
+  }
 
-  if (scoreDeltaTimer <= 0 || isStart) {
-    safeAddClass(hudScoreDelta, "hidden");
-    safeRemoveClass(hudScorePanel, "hud-score-panel--gain", "hud-score-panel--loss");
+  const nextScoreText = `SCORE: ${score}`;
+  if (hudRenderCache.scoreText !== nextScoreText) {
+    hudRenderCache.scoreText = nextScoreText;
+    safeSetText(hudScore, nextScoreText);
+  }
+
+  const nextTimerText = isStart ? "--:--" : formatDigitalClock(displaySeconds);
+  if (hudRenderCache.timerText !== nextTimerText) {
+    hudRenderCache.timerText = nextTimerText;
+    safeSetText(hudTimer, nextTimerText);
+  }
+
+  const nextProgressText = isStart
+    ? "PROGRESS: 0/0"
+    : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
+  if (hudRenderCache.progressText !== nextProgressText) {
+    hudRenderCache.progressText = nextProgressText;
+    safeSetText(hudProgress, nextProgressText);
+  }
+
+  const shouldHideDelta = scoreDeltaTimer <= 0 || isStart;
+  if (shouldHideDelta) {
+    if (!hudRenderCache.scoreDeltaHidden) {
+      hudRenderCache.scoreDeltaHidden = true;
+      safeAddClass(hudScoreDelta, "hidden");
+      safeRemoveClass(hudScorePanel, "hud-score-panel--gain", "hud-score-panel--loss");
+    }
+  } else {
+    hudRenderCache.scoreDeltaHidden = false;
   }
 
   const isPaused = gameState === "paused";
   const isLowTime = isActiveRun && !isPaused && displaySeconds <= 15;
   const isUrgentTime = isActiveRun && !isPaused && displaySeconds <= 10;
 
-  safeToggleClass(hudTimerPanel, "hud-timer-panel--paused", isPaused);
-  safeToggleClass(hudTimerPanel, "hud-timer-panel--warning", isLowTime);
-  safeToggleClass(hudTimerPanel, "hud-timer-panel--urgent", isUrgentTime);
+  if (hudRenderCache.isPaused !== isPaused) {
+    hudRenderCache.isPaused = isPaused;
+    safeToggleClass(hudTimerPanel, "hud-timer-panel--paused", isPaused);
+  }
+  if (hudRenderCache.isLowTime !== isLowTime) {
+    hudRenderCache.isLowTime = isLowTime;
+    safeToggleClass(hudTimerPanel, "hud-timer-panel--warning", isLowTime);
+  }
+  if (hudRenderCache.isUrgentTime !== isUrgentTime) {
+    hudRenderCache.isUrgentTime = isUrgentTime;
+    safeToggleClass(hudTimerPanel, "hud-timer-panel--urgent", isUrgentTime);
+  }
 
   const isConfirmOpen =
     restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden");
+  const nextPauseDisabled = !isActiveRun || Boolean(isConfirmOpen);
+  const nextPauseText = gameState === "paused" ? "Resume" : "Pause";
   if (pauseButton) {
-    pauseButton.disabled = !isActiveRun || isConfirmOpen;
-    pauseButton.textContent = gameState === "paused" ? "Resume" : "Pause";
+    if (hudRenderCache.pauseDisabled !== nextPauseDisabled) {
+      hudRenderCache.pauseDisabled = nextPauseDisabled;
+      pauseButton.disabled = nextPauseDisabled;
+    }
+    if (hudRenderCache.pauseText !== nextPauseText) {
+      hudRenderCache.pauseText = nextPauseText;
+      pauseButton.textContent = nextPauseText;
+    }
   }
-  if (restartButton) {
-    restartButton.disabled = isStart || isConfirmOpen || gameState === "restarting";
+
+  const nextRestartDisabled = isStart || Boolean(isConfirmOpen) || gameState === "restarting";
+  if (restartButton && hudRenderCache.restartDisabled !== nextRestartDisabled) {
+    hudRenderCache.restartDisabled = nextRestartDisabled;
+    restartButton.disabled = nextRestartDisabled;
   }
-  if (mainMenuButton) {
+
+  if (mainMenuButton && hudRenderCache.menuDisabled !== isStart) {
+    hudRenderCache.menuDisabled = isStart;
     mainMenuButton.disabled = isStart;
   }
 
-  safeRemoveClass(statusLed, "paused", "danger", "success");
-  if (gameState === "paused") {
-    safeAddClass(statusLed, "paused");
-  } else if (gameState === "gameover") {
-    safeAddClass(statusLed, "danger");
-  } else if (gameState === "completed" || gameState === "win") {
-    safeAddClass(statusLed, "success");
+  const nextLedState =
+    gameState === "paused"
+      ? "paused"
+      : gameState === "gameover"
+        ? "danger"
+        : gameState === "completed" || gameState === "win"
+          ? "success"
+          : "default";
+
+  if (hudRenderCache.ledState !== nextLedState) {
+    hudRenderCache.ledState = nextLedState;
+    safeRemoveClass(statusLed, "paused", "danger", "success");
+    if (nextLedState !== "default") {
+      safeAddClass(statusLed, nextLedState);
+    }
   }
 }
 
@@ -952,6 +1058,8 @@ function startLevel(levelNumber, keepScore = false) {
   timeLeft = config.timeLimit;
   currentStepIndex = 0;
   displayedSteps = createShuffledSteps(config.steps);
+  rebuildStepButtonRects();
+  invalidateCanvasRect();
   wrongFlashStep = null;
   wrongFlashTimer = 0;
   correctFlashStep = null;
@@ -1003,6 +1111,7 @@ function startLevel(levelNumber, keepScore = false) {
   syncHud();
   refreshCursorHover();
   startMusicLoop();
+  ensureRenderLoopActive();
 }
 
 function resetRunStats() {
@@ -1105,11 +1214,13 @@ function launchFromMenu(levelNumber) {
     if (startScreen) startScreen.style.display = "none";
     menuHideTimeoutId = null;
     isMenuExiting = false;
+    invalidateCanvasRect();
   }, 240);
 
   initAudio();
   resetRunStats();
   startLevel(levelNumber, false);
+  ensureRenderLoopActive();
 }
 
 function restartFullGame() {
@@ -1243,11 +1354,13 @@ function returnToMainMenu() {
   if (startScreen) startScreen.style.display = "flex";
   safeSetAttr(startScreen, "aria-hidden", "false");
   showMainMenuView();
+  invalidateCanvasRect();
 
   safeSetText(systemStatus, "STATUS: STANDBY");
   safeSetText(footerHint, "CLICK START GAME OR SELECT A LEVEL");
   syncHud();
   refreshCursorHover();
+  render(0);
 }
 
 function togglePause() {
@@ -1290,9 +1403,9 @@ function togglePause() {
   }
 }
 
-function getStepButtonRects() {
+function rebuildStepButtonRects() {
   if (currentLevel === 1) {
-    return displayedSteps.map((label, index) => ({
+    cachedStepButtonRects = displayedSteps.map((label, index) => ({
       id: `step-${index}`,
       label,
       x: 682,
@@ -1300,13 +1413,20 @@ function getStepButtonRects() {
       w: 240,
       h: 62
     }));
+  } else {
+    cachedStepButtonRects = displayedSteps.map((label, index) => ({
+      id: `step-${index}`,
+      label,
+      ...LEVEL2_NODE_SLOTS[index]
+    }));
   }
+}
 
-  return displayedSteps.map((label, index) => ({
-    id: `step-${index}`,
-    label,
-    ...LEVEL2_NODE_SLOTS[index]
-  }));
+function getStepButtonRects() {
+  if (cachedStepButtonRects.length !== displayedSteps.length) {
+    rebuildStepButtonRects();
+  }
+  return cachedStepButtonRects;
 }
 
 function triggerStepAnimation(stepName) {
@@ -1520,28 +1640,47 @@ function updateHazards(deltaTime) {
   });
 }
 
+function compactEffectsInPlace(arr) {
+  let write = 0;
+  for (let i = 0; i < arr.length; i++) {
+    if (arr[i].alpha > 0) {
+      arr[write++] = arr[i];
+    }
+  }
+  arr.length = write;
+}
+
 function updateEffects(deltaTime) {
-  clickRipples.forEach((ripple) => {
-    ripple.radius += 75 * deltaTime;
-    ripple.alpha -= 1.8 * deltaTime;
-  });
-  clickRipples = clickRipples.filter((r) => r.alpha > 0);
+  if (clickRipples.length > 0) {
+    for (let i = 0; i < clickRipples.length; i++) {
+      const ripple = clickRipples[i];
+      ripple.radius += 75 * deltaTime;
+      ripple.alpha -= 1.8 * deltaTime;
+    }
+    compactEffectsInPlace(clickRipples);
+  }
 
-  floatingPopups.forEach((popup) => {
-    popup.y += popup.vy * deltaTime;
-    popup.alpha -= 1.0 * deltaTime;
-  });
-  floatingPopups = floatingPopups.filter((p) => p.alpha > 0);
+  if (floatingPopups.length > 0) {
+    for (let i = 0; i < floatingPopups.length; i++) {
+      const popup = floatingPopups[i];
+      popup.y += popup.vy * deltaTime;
+      popup.alpha -= 1.0 * deltaTime;
+    }
+    compactEffectsInPlace(floatingPopups);
+  }
 
-  const drag = Math.pow(0.08, deltaTime);
-  celebrationSparks.forEach((spark) => {
-    spark.x += spark.vx * deltaTime;
-    spark.y += spark.vy * deltaTime;
-    spark.vx *= drag;
-    spark.vy *= drag;
-    spark.alpha -= spark.decay * deltaTime;
-  });
-  celebrationSparks = celebrationSparks.filter((s) => s.alpha > 0);
+  if (celebrationSparks.length > 0) {
+    const drag = Math.pow(0.08, deltaTime);
+    for (let i = 0; i < celebrationSparks.length; i++) {
+      const spark = celebrationSparks[i];
+      spark.x += spark.vx * deltaTime;
+      spark.y += spark.vy * deltaTime;
+      spark.vx *= drag;
+      spark.vy *= drag;
+      spark.alpha -= spark.decay * deltaTime;
+    }
+    compactEffectsInPlace(celebrationSparks);
+  }
 }
 
 function getPlayerBounds() {
@@ -1612,7 +1751,57 @@ function checkHazardCollisions() {
 // =========================================
 // 6. Background & Circuit Drawing Functions
 // =========================================
+function getBackgroundCache(levelKey) {
+  if (bgCacheCanvases[levelKey]) return bgCacheCanvases[levelKey];
+  if (typeof document === "undefined") return null;
+
+  const offscreen = document.createElement("canvas");
+  offscreen.width = CANVAS_WIDTH;
+  offscreen.height = CANVAS_HEIGHT;
+  const offCtx = offscreen.getContext("2d");
+  if (!offCtx) return null;
+
+  const bgGradient = offCtx.createRadialGradient(
+    CANVAS_WIDTH / 2,
+    CANVAS_HEIGHT / 2,
+    40,
+    CANVAS_WIDTH / 2,
+    CANVAS_HEIGHT / 2,
+    CANVAS_WIDTH * 0.65
+  );
+  bgGradient.addColorStop(0, levelKey === 2 ? "#0d1b3e" : "#0a1e42");
+  bgGradient.addColorStop(0.55, "#050d20");
+  bgGradient.addColorStop(1, "#02050d");
+
+  offCtx.fillStyle = bgGradient;
+  offCtx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  const gridSize = 40;
+  offCtx.strokeStyle = "rgba(0, 212, 255, 0.08)";
+  offCtx.lineWidth = 1;
+  offCtx.beginPath();
+  for (let x = 0; x <= CANVAS_WIDTH; x += gridSize) {
+    offCtx.moveTo(x, 0);
+    offCtx.lineTo(x, CANVAS_HEIGHT);
+  }
+  for (let y = 0; y <= CANVAS_HEIGHT; y += gridSize) {
+    offCtx.moveTo(0, y);
+    offCtx.lineTo(CANVAS_WIDTH, y);
+  }
+  offCtx.stroke();
+
+  bgCacheCanvases[levelKey] = offscreen;
+  return offscreen;
+}
+
 function drawCyberBackground() {
+  const levelKey = currentLevel === 2 && gameState !== "start" ? 2 : 1;
+  const cachedBg = getBackgroundCache(levelKey);
+  if (cachedBg) {
+    ctx.drawImage(cachedBg, 0, 0);
+    return;
+  }
+
   const bgGradient = ctx.createRadialGradient(
     CANVAS_WIDTH / 2,
     CANVAS_HEIGHT / 2,
@@ -1621,7 +1810,7 @@ function drawCyberBackground() {
     CANVAS_HEIGHT / 2,
     CANVAS_WIDTH * 0.65
   );
-  bgGradient.addColorStop(0, currentLevel === 2 && gameState !== "start" ? "#0d1b3e" : "#0a1e42");
+  bgGradient.addColorStop(0, levelKey === 2 ? "#0d1b3e" : "#0a1e42");
   bgGradient.addColorStop(0.55, "#050d20");
   bgGradient.addColorStop(1, "#02050d");
 
@@ -1631,84 +1820,91 @@ function drawCyberBackground() {
   const gridSize = 40;
   ctx.strokeStyle = "rgba(0, 212, 255, 0.08)";
   ctx.lineWidth = 1;
-
+  ctx.beginPath();
   for (let x = 0; x <= CANVAS_WIDTH; x += gridSize) {
-    ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, CANVAS_HEIGHT);
-    ctx.stroke();
   }
-
   for (let y = 0; y <= CANVAS_HEIGHT; y += gridSize) {
-    ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(CANVAS_WIDTH, y);
-    ctx.stroke();
   }
+  ctx.stroke();
 }
 
 function drawCircuitBoard(time) {
   ctx.save();
+  const isSurging = monitorPulseTimer > 0;
+  const traceHaloStyle = isSurging ? "rgba(0, 212, 255, 0.22)" : "rgba(0, 212, 255, 0.1)";
+  const traceCoreStyle = isSurging ? "rgba(0, 212, 255, 0.62)" : "rgba(0, 212, 255, 0.3)";
+  const traceLineWidth = isSurging ? 2.4 : 1.8;
+  const speed = isSurging ? 0.65 : 0.3;
 
-  circuitPaths.forEach((path, index) => {
+  for (let p = 0; p < circuitPaths.length; p++) {
+    const path = circuitPaths[p];
     const pts = path.points;
-    const isSurging = monitorPulseTimer > 0;
-
-    ctx.strokeStyle = isSurging
-      ? "rgba(0, 212, 255, 0.58)"
-      : "rgba(0, 212, 255, 0.28)";
-    ctx.lineWidth = isSurging ? 2.4 : 1.8;
-    ctx.shadowColor = "#00d4ff";
-    ctx.shadowBlur = isSurging ? 14 : 8;
 
     ctx.beginPath();
     ctx.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) {
       ctx.lineTo(pts[i][0], pts[i][1]);
     }
+
+    // Crisp outer neon halo + inner core without costly per-frame shadowBlur
+    ctx.strokeStyle = traceHaloStyle;
+    ctx.lineWidth = traceLineWidth + 3.2;
+    ctx.stroke();
+
+    ctx.strokeStyle = traceCoreStyle;
+    ctx.lineWidth = traceLineWidth;
     ctx.stroke();
 
     // Circuit junction nodes
     const start = pts[0];
     const end = pts[pts.length - 1];
-    [start, end].forEach(([nx, ny]) => {
-      ctx.fillStyle = "#00d4ff";
-      ctx.beginPath();
-      ctx.arc(nx, ny, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    });
+    ctx.fillStyle = "#00d4ff";
+    ctx.beginPath();
+    ctx.arc(start[0], start[1], 3.2, 0, Math.PI * 2);
+    ctx.arc(end[0], end[1], 3.2, 0, Math.PI * 2);
+    ctx.fill();
 
     // Animated blue energy packet flowing along the circuit trace
-    const speed = isSurging ? 0.65 : 0.3;
-    const progress = (time * speed + path.pulseOffset + index * 0.07) % 1;
-    const pulsePos = getPointOnPath(pts, progress);
+    const progress = (time * speed + path.pulseOffset + p * 0.07) % 1;
+    const pulsePos = getPointOnPath(path, progress);
+
+    ctx.fillStyle = "rgba(0, 212, 255, 0.28)";
+    ctx.beginPath();
+    ctx.arc(pulsePos.x, pulsePos.y, 6.2, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.fillStyle = "#e0f7ff";
-    ctx.shadowBlur = 14;
     ctx.beginPath();
-    ctx.arc(pulsePos.x, pulsePos.y, 3.3, 0, Math.PI * 2);
+    ctx.arc(pulsePos.x, pulsePos.y, 3.2, 0, Math.PI * 2);
     ctx.fill();
-  });
+  }
 
   ctx.restore();
 }
 
 function drawParticles(deltaTime) {
   ctx.save();
+  const stepScale = deltaTime * 60;
 
   for (let i = 0; i < dataParticles.length; i++) {
     const particle = dataParticles[i];
-    particle.y -= particle.speedY * (deltaTime * 60);
-    if (particle.y < -10) {
-      particle.y = CANVAS_HEIGHT + 10;
+    if (stepScale > 0) {
+      particle.y -= particle.speedY * stepScale;
+      if (particle.y < -10) {
+        particle.y = CANVAS_HEIGHT + 10;
+      }
     }
 
-    ctx.fillStyle = `rgba(0, 212, 255, ${(particle.alpha * 0.25).toFixed(3)})`;
+    ctx.fillStyle = particle.glowColor;
     ctx.beginPath();
     ctx.arc(particle.x, particle.y, particle.radius * 2.2, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = `rgba(125, 211, 252, ${particle.alpha})`;
+    ctx.fillStyle = particle.coreColor;
     ctx.beginPath();
     ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -1742,8 +1938,12 @@ function drawRoundedPanel(x, y, w, h, radius, fillColor, borderColor, glowColor)
   ctx.fill();
 
   if (glowColor) {
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = 12;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * 0.28;
+    ctx.strokeStyle = glowColor;
+    ctx.lineWidth = 4.6;
+    ctx.stroke();
+    ctx.globalAlpha = prevAlpha;
   }
   ctx.strokeStyle = borderColor;
   ctx.lineWidth = 1.8;
@@ -1942,9 +2142,10 @@ function drawSystemStatusPanel() {
   const isSecurityAlert = monitorShakeTimer > 0;
 
   // Outer dark-navy cyber panel with cyan/green neon border & transition pulse
-  const panelGrad = ctx.createLinearGradient(24, 66, 24, 456);
-  panelGrad.addColorStop(0, "rgba(8, 22, 50, 0.95)");
-  panelGrad.addColorStop(1, "rgba(4, 10, 26, 0.96)");
+  const panelGrad = getCachedLinearGradient("statusPanel", 24, 66, 24, 456, [
+    [0, "rgba(8, 22, 50, 0.95)"],
+    [1, "rgba(4, 10, 26, 0.96)"]
+  ]);
   const panelBorder = isRestored
     ? "#22c55e"
     : changePulse > 0.1
@@ -2111,14 +2312,22 @@ function drawSystemStatusPanel() {
   drawRoundedPanel(36, 212, 232, 16, 8, "#030916", "rgba(0, 212, 255, 0.45)", null);
   if (displayProgressRatio > 0.005) {
     const barW = Math.max(12, 228 * displayProgressRatio);
-    const barGrad = ctx.createLinearGradient(38, 0, 266, 0);
-    if (isRestored) {
-      barGrad.addColorStop(0, "#16a34a");
-      barGrad.addColorStop(1, "#4ade80");
-    } else {
-      barGrad.addColorStop(0, "#1d8cf8");
-      barGrad.addColorStop(1, "#00e5ff");
-    }
+    const barGrad = getCachedLinearGradient(
+      isRestored ? "statusBarRestored" : "statusBarActive",
+      38,
+      0,
+      266,
+      0,
+      isRestored
+        ? [
+            [0, "#16a34a"],
+            [1, "#4ade80"]
+          ]
+        : [
+            [0, "#1d8cf8"],
+            [1, "#00e5ff"]
+          ]
+    );
     ctx.fillStyle = barGrad;
     addRoundedRectPath(38, 214, barW, 12, 6);
     ctx.fill();
@@ -2255,9 +2464,17 @@ function drawCentralMonitor(monX, monY, monW, monH) {
   ctx.restore();
 
   // Monitor outer dark-navy metallic bezel with subtle cyan neon glow
-  const bezelGrad = ctx.createLinearGradient(x, y, x, y + monH);
-  bezelGrad.addColorStop(0, "#0b1e42");
-  bezelGrad.addColorStop(1, "#040b1d");
+  const bezelGrad = getCachedLinearGradient(
+    `monitorBezel_${Math.round(monX)}_${Math.round(monY)}_${Math.round(monH)}`,
+    monX,
+    monY,
+    monX,
+    monY + monH,
+    [
+      [0, "#0b1e42"],
+      [1, "#040b1d"]
+    ]
+  );
   drawRoundedPanel(x, y, monW, monH, 12, bezelGrad, frameGlow, frameGlow);
 
   // Cyber corner tech brackets on outer frame
@@ -2807,9 +3024,10 @@ function drawPauseOverlay() {
   ctx.translate(0, slideY);
 
   // Dark-navy & cyan cyber-tech pause modal
-  const cardGrad = ctx.createLinearGradient(240, 124, 240, 424);
-  cardGrad.addColorStop(0, "rgba(8, 22, 50, 0.97)");
-  cardGrad.addColorStop(1, "rgba(4, 10, 26, 0.98)");
+  const cardGrad = getCachedLinearGradient("pauseCard", 240, 124, 240, 424, [
+    [0, "rgba(8, 22, 50, 0.97)"],
+    [1, "rgba(4, 10, 26, 0.98)"]
+  ]);
   drawRoundedPanel(240, 124, 480, 300, 12, cardGrad, "#00d4ff", "rgba(0, 212, 255, 0.45)");
 
   // Cyber corner tech brackets
@@ -2995,12 +3213,12 @@ function drawEndOverlay() {
   ctx.translate(0, slideOffset);
 
   // Main cyber-tech victory / game-over card
-  const modalGrad = ctx.createLinearGradient(200, 70, 200, 468);
-  modalGrad.addColorStop(
-    0,
-    isFinalVictory ? "#081f42" : isGameOver ? "#11122e" : "#08142a"
-  );
-  modalGrad.addColorStop(1, "#040a18");
+  const modalThemeKey = isFinalVictory ? "modalVictory" : isGameOver ? "modalGameOver" : "modalLevel";
+  const modalTopColor = isFinalVictory ? "#081f42" : isGameOver ? "#11122e" : "#08142a";
+  const modalGrad = getCachedLinearGradient(modalThemeKey, 200, 70, 200, 468, [
+    [0, modalTopColor],
+    [1, "#040a18"]
+  ]);
   drawRoundedPanel(200, 70, 560, 398, 12, modalGrad, accentColor, accentColor);
 
   // Decorative cyber corner brackets (cyan on both Final Victory and Game Over for navy/red/cyan contrast)
@@ -3564,9 +3782,12 @@ function drawLevel2EnergyPatterns() {
     const ox = cx + Math.cos(angle) * 145;
     const oy = cy + Math.sin(angle) * 105;
 
-    ctx.fillStyle = "rgba(56, 189, 248, 0.75)";
-    ctx.shadowColor = "#00d4ff";
-    ctx.shadowBlur = 10;
+    ctx.fillStyle = "rgba(0, 212, 255, 0.24)";
+    ctx.beginPath();
+    ctx.arc(ox, oy, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
     ctx.beginPath();
     ctx.arc(ox, oy, 3.2, 0, Math.PI * 2);
     ctx.fill();
@@ -4173,38 +4394,52 @@ function drawPlayerInteractionIndicator() {
 // =========================================
 // 11. Utility & Input Hit-Testing
 // =========================================
-function getPointOnPath(points, t) {
-  let totalLength = 0;
-  const segmentLengths = [];
+function getPointOnPath(pathOrPoints, t) {
+  const isPathObj = pathOrPoints && Array.isArray(pathOrPoints.points);
+  const points = isPathObj ? pathOrPoints.points : pathOrPoints;
+  let segmentLengths = isPathObj ? pathOrPoints.segmentLengths : null;
+  let totalLength = isPathObj ? pathOrPoints.totalLength : 0;
 
-  for (let i = 0; i < points.length - 1; i++) {
-    const dx = points[i + 1][0] - points[i][0];
-    const dy = points[i + 1][1] - points[i][1];
-    const length = Math.hypot(dx, dy);
-    segmentLengths.push(length);
-    totalLength += length;
+  if (!segmentLengths) {
+    segmentLengths = [];
+    for (let i = 0; i < points.length - 1; i++) {
+      const dx = points[i + 1][0] - points[i][0];
+      const dy = points[i + 1][1] - points[i][1];
+      const length = Math.hypot(dx, dy);
+      segmentLengths.push(length);
+      totalLength += length;
+    }
   }
 
   let targetDistance = t * totalLength;
 
   for (let i = 0; i < segmentLengths.length; i++) {
-    if (targetDistance <= segmentLengths[i]) {
-      const ratio = targetDistance / segmentLengths[i];
+    const segLen = segmentLengths[i];
+    if (targetDistance <= segLen && segLen > 0) {
+      const ratio = targetDistance / segLen;
       return {
         x: points[i][0] + (points[i + 1][0] - points[i][0]) * ratio,
         y: points[i][1] + (points[i + 1][1] - points[i][1]) * ratio
       };
     }
-    targetDistance -= segmentLengths[i];
+    targetDistance -= segLen;
   }
 
   const last = points[points.length - 1];
   return { x: last[0], y: last[1] };
 }
 
+function getCachedCanvasRect() {
+  if (!canvas) return null;
+  if (!cachedCanvasRect || cachedCanvasRect.width <= 0 || cachedCanvasRect.height <= 0) {
+    cachedCanvasRect = canvas.getBoundingClientRect();
+  }
+  return cachedCanvasRect;
+}
+
 function getCanvasCoordinates(event) {
   if (!canvas || !event) return { x: 0, y: 0 };
-  const rect = canvas.getBoundingClientRect();
+  const rect = getCachedCanvasRect();
   if (!rect || rect.width <= 0 || rect.height <= 0) {
     return { x: 0, y: 0 };
   }
@@ -4257,11 +4492,12 @@ function getButtonAtPosition(x, y) {
 
   if (gameState === "playing") {
     const config = getLevelConfig();
-    const completedSteps = config.steps.slice(0, currentStepIndex);
     const stepRects = getStepButtonRects();
 
-    for (const btn of stepRects) {
-      if (!completedSteps.includes(btn.label) && isInsideRect(x, y, btn)) {
+    for (let i = 0; i < stepRects.length; i++) {
+      const btn = stepRects[i];
+      const stepOrderIdx = config.steps.indexOf(btn.label);
+      if (stepOrderIdx >= currentStepIndex && isInsideRect(x, y, btn)) {
         return btn;
       }
     }
@@ -4336,8 +4572,9 @@ function update(deltaTime) {
     scoreDeltaTimer = Math.max(0, scoreDeltaTimer - deltaTime);
     if (scoreDeltaTimer === 0) {
       lastScoreDelta = 0;
-      hudScoreDelta.classList.add("hidden");
-      hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
+      hudRenderCache.scoreDeltaHidden = true;
+      safeAddClass(hudScoreDelta, "hidden");
+      safeRemoveClass(hudScorePanel, "hud-score-panel--gain", "hud-score-panel--loss");
     }
   }
 
@@ -4499,7 +4736,48 @@ function render(deltaTime) {
   }
 }
 
+function shouldAnimateCanvas() {
+  if (!canvas || !ctx) return false;
+  if (typeof document !== "undefined" && document.hidden) return false;
+  if (
+    gameState === "start" &&
+    !isMenuExiting &&
+    startScreen &&
+    !startScreen.classList.contains("hidden")
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function stopRenderLoop() {
+  if (animationFrameId !== null) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  lastFrameTime = null;
+}
+
+function cleanupGameLoopsAndTimers() {
+  stopRenderLoop();
+  stopMusicLoop();
+  stopActiveSfx();
+  if (menuHideTimeoutId !== null) {
+    window.clearTimeout(menuHideTimeoutId);
+    menuHideTimeoutId = null;
+  }
+  isMenuExiting = false;
+  keysPressed = {};
+  pressedButtonId = null;
+}
+
 function animate(timestamp) {
+  animationFrameId = null;
+  if (!shouldAnimateCanvas()) {
+    lastFrameTime = null;
+    return;
+  }
+
   if (lastFrameTime === null) {
     lastFrameTime = timestamp;
   }
@@ -4518,17 +4796,29 @@ function animate(timestamp) {
     }
   }
 
-  animationFrameId = requestAnimationFrame(animate);
+  if (shouldAnimateCanvas()) {
+    animationFrameId = requestAnimationFrame(animate);
+  }
 }
 
-function startRenderLoop() {
+function ensureRenderLoopActive() {
   if (!canvas || !ctx) {
     safeSetText(systemStatus, "STATUS: GRAPHICS ERROR");
     safeSetText(footerHint, "Unable to initialize the game screen. Please reload the page.");
     return;
   }
+  if (!shouldAnimateCanvas()) {
+    render(0);
+    stopRenderLoop();
+    return;
+  }
   if (animationFrameId !== null) return;
+  lastFrameTime = null;
   animationFrameId = requestAnimationFrame(animate);
+}
+
+function startRenderLoop() {
+  ensureRenderLoopActive();
 }
 
 // =========================================
@@ -4545,219 +4835,241 @@ function interactAtPlayerPosition() {
   }
 }
 
-bindClick(startButton, () => {
-  startButton.blur();
-  playButtonClickSound();
-  startGame();
-});
-bindClick(instructionsButton, () => {
-  instructionsButton.blur();
-  playButtonClickSound();
-  showInstructionsView();
-});
-bindClick(instructionsBackBtn, () => {
-  instructionsBackBtn.blur();
-  playButtonClickSound();
-  showMainMenuView();
-});
-bindClick(selectLevel1Btn, () => {
-  selectLevel1Btn.blur();
-  playButtonClickSound();
-  launchFromMenu(1);
-});
-bindClick(selectLevel2Btn, () => {
-  selectLevel2Btn.blur();
-  playButtonClickSound();
-  launchFromMenu(2);
-});
-bindClick(muteButton, () => {
-  muteButton.blur();
-  toggleMute();
-});
-bindClick(musicButton, () => {
-  musicButton.blur();
-  toggleMusic();
-});
-bindClick(sfxButton, () => {
-  sfxButton.blur();
-  toggleSfx();
-});
-bindClick(pauseButton, () => {
-  pauseButton.blur();
-  playButtonClickSound();
-  togglePause();
-});
-bindClick(restartButton, () => {
-  restartButton.blur();
-  playButtonClickSound();
-  openRestartConfirmation();
-});
-bindClick(confirmRestartBtn, () => {
-  confirmRestartBtn.blur();
-  playButtonClickSound();
-  confirmRestartLevel();
-});
-bindClick(cancelRestartBtn, () => {
-  cancelRestartBtn.blur();
-  playButtonClickSound();
-  cancelRestartConfirmation();
-});
-bindClick(mainMenuButton, () => {
-  mainMenuButton.blur();
-  returnToMainMenu();
-  playButtonClickSound();
-});
-bindClick(resetStatsButton, () => {
-  resetStatsButton.blur();
-  playButtonClickSound();
-  showResetConfirmation();
-});
-bindClick(confirmResetBtn, () => {
-  confirmResetBtn.blur();
-  playButtonClickSound();
-  confirmResetStatistics();
-});
-bindClick(cancelResetBtn, () => {
-  cancelResetBtn.blur();
-  playButtonClickSound();
-  hideResetConfirmation();
-});
+function initEventListeners() {
+  if (hasInitializedListeners) return;
+  hasInitializedListeners = true;
 
-if (canvas) {
-  canvas.addEventListener("mousemove", (event) => {
-    const pos = getCanvasCoordinates(event);
-    mousePos = { x: pos.x, y: pos.y, insideCanvas: true };
-
-    if (gameState === "playing") {
-      player.x = pos.x;
-      player.y = pos.y;
-      clampPlayerToBounds();
-    }
-
-    refreshCursorHover();
+  bindClick(startButton, () => {
+    startButton.blur();
+    playButtonClickSound();
+    startGame();
+  });
+  bindClick(instructionsButton, () => {
+    instructionsButton.blur();
+    playButtonClickSound();
+    showInstructionsView();
+  });
+  bindClick(instructionsBackBtn, () => {
+    instructionsBackBtn.blur();
+    playButtonClickSound();
+    showMainMenuView();
+  });
+  bindClick(selectLevel1Btn, () => {
+    selectLevel1Btn.blur();
+    playButtonClickSound();
+    launchFromMenu(1);
+  });
+  bindClick(selectLevel2Btn, () => {
+    selectLevel2Btn.blur();
+    playButtonClickSound();
+    launchFromMenu(2);
+  });
+  bindClick(muteButton, () => {
+    muteButton.blur();
+    toggleMute();
+  });
+  bindClick(musicButton, () => {
+    musicButton.blur();
+    toggleMusic();
+  });
+  bindClick(sfxButton, () => {
+    sfxButton.blur();
+    toggleSfx();
+  });
+  bindClick(pauseButton, () => {
+    pauseButton.blur();
+    playButtonClickSound();
+    togglePause();
+  });
+  bindClick(restartButton, () => {
+    restartButton.blur();
+    playButtonClickSound();
+    openRestartConfirmation();
+  });
+  bindClick(confirmRestartBtn, () => {
+    confirmRestartBtn.blur();
+    playButtonClickSound();
+    confirmRestartLevel();
+  });
+  bindClick(cancelRestartBtn, () => {
+    cancelRestartBtn.blur();
+    playButtonClickSound();
+    cancelRestartConfirmation();
+  });
+  bindClick(mainMenuButton, () => {
+    mainMenuButton.blur();
+    returnToMainMenu();
+    playButtonClickSound();
+  });
+  bindClick(resetStatsButton, () => {
+    resetStatsButton.blur();
+    playButtonClickSound();
+    showResetConfirmation();
+  });
+  bindClick(confirmResetBtn, () => {
+    confirmResetBtn.blur();
+    playButtonClickSound();
+    confirmResetStatistics();
+  });
+  bindClick(cancelResetBtn, () => {
+    cancelResetBtn.blur();
+    playButtonClickSound();
+    hideResetConfirmation();
   });
 
-  canvas.addEventListener("mousedown", (event) => {
-    const pos = getCanvasCoordinates(event);
-    const hitButton = getButtonAtPosition(pos.x, pos.y);
-    pressedButtonId = hitButton ? hitButton.id : null;
-  });
+  if (canvas) {
+    canvas.addEventListener(
+      "mousemove",
+      (event) => {
+        const pos = getCanvasCoordinates(event);
+        mousePos = { x: pos.x, y: pos.y, insideCanvas: true };
 
-  canvas.addEventListener("mouseleave", () => {
-    mousePos.insideCanvas = false;
-    pressedButtonId = null;
-    refreshCursorHover();
-  });
+        if (gameState === "playing") {
+          player.x = pos.x;
+          player.y = pos.y;
+          clampPlayerToBounds();
+        }
 
-  canvas.addEventListener("click", (event) => {
-    const pos = getCanvasCoordinates(event);
-    if (gameState === "playing") {
-      player.x = pos.x;
-      player.y = pos.y;
-      clampPlayerToBounds();
-    }
+        refreshCursorHover();
+      },
+      { passive: true }
+    );
 
-    const hitButton = getButtonAtPosition(pos.x, pos.y);
+    canvas.addEventListener("mousedown", (event) => {
+      const pos = getCanvasCoordinates(event);
+      const hitButton = getButtonAtPosition(pos.x, pos.y);
+      pressedButtonId = hitButton ? hitButton.id : null;
+    });
 
-    if (!hitButton) {
+    canvas.addEventListener("mouseleave", () => {
+      mousePos.insideCanvas = false;
+      pressedButtonId = null;
+      refreshCursorHover();
+    });
+
+    canvas.addEventListener("click", (event) => {
+      const pos = getCanvasCoordinates(event);
       if (gameState === "playing") {
-        spawnClickRipple(pos.x, pos.y, "rgba(0, 212, 255, 0.7)");
+        player.x = pos.x;
+        player.y = pos.y;
+        clampPlayerToBounds();
+      }
+
+      const hitButton = getButtonAtPosition(pos.x, pos.y);
+
+      if (!hitButton) {
+        if (gameState === "playing") {
+          spawnClickRipple(pos.x, pos.y, "rgba(0, 212, 255, 0.7)");
+        }
+        return;
+      }
+
+      if (gameState === "paused") {
+        if (hitButton.id === pauseResumeRect.id) {
+          playButtonClickSound();
+          togglePause();
+        } else if (hitButton.id === pauseRestartRect.id) {
+          playButtonClickSound();
+          openRestartConfirmation();
+        }
+      } else if (gameState === "completed" && currentLevel === 1) {
+        if (hitButton.id === modalTriLeftRect.id) {
+          playButtonClickSound();
+          restartFullGame();
+        } else if (hitButton.id === modalTriMidRect.id) {
+          if (!level2Unlocked) {
+            showFriendlyNotice("Level 2 is locked! Complete Level 1 first to unlock it.");
+            return;
+          }
+          if (isRapidActionBlocked(180)) return;
+          playButtonClickSound();
+          startLevel(2, true);
+        } else if (hitButton.id === modalTriRightRect.id) {
+          returnToMainMenu();
+          playButtonClickSound();
+        }
+      } else if (gameState === "win" || gameState === "gameover") {
+        if (hitButton.id === modalLeftRect.id) {
+          playButtonClickSound();
+          if (gameState === "gameover") {
+            restartCurrentLevel();
+          } else {
+            restartFullGame();
+          }
+        } else if (hitButton.id === modalRightRect.id) {
+          returnToMainMenu();
+          playButtonClickSound();
+        }
+      } else if (hitButton.label) {
+        handleStepSelection(hitButton.label, hitButton);
+      }
+    });
+  }
+
+  window.addEventListener("mouseup", () => {
+    pressedButtonId = null;
+  });
+
+  window.addEventListener("keydown", (event) => {
+    const key = event.key ? event.key.toLowerCase() : "";
+
+    if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
+      if (key === "escape") {
+        event.preventDefault();
+        playButtonClickSound();
+        cancelRestartConfirmation();
       }
       return;
     }
 
-    if (gameState === "paused") {
-      if (hitButton.id === pauseResumeRect.id) {
-        playButtonClickSound();
-        togglePause();
-      } else if (hitButton.id === pauseRestartRect.id) {
-        playButtonClickSound();
-        openRestartConfirmation();
-      }
-    } else if (gameState === "completed" && currentLevel === 1) {
-      if (hitButton.id === modalTriLeftRect.id) {
-        playButtonClickSound();
-        restartFullGame();
-      } else if (hitButton.id === modalTriMidRect.id) {
-        if (!level2Unlocked) {
-          showFriendlyNotice("Level 2 is locked! Complete Level 1 first to unlock it.");
-          return;
-        }
-        if (isRapidActionBlocked(180)) return;
-        playButtonClickSound();
-        startLevel(2, true);
-      } else if (hitButton.id === modalTriRightRect.id) {
-        returnToMainMenu();
-        playButtonClickSound();
-      }
-    } else if (gameState === "win" || gameState === "gameover") {
-      if (hitButton.id === modalLeftRect.id) {
-        playButtonClickSound();
-        if (gameState === "gameover") {
-          restartCurrentLevel();
-        } else {
-          restartFullGame();
-        }
-      } else if (hitButton.id === modalRightRect.id) {
-        returnToMainMenu();
-        playButtonClickSound();
-      }
-    } else if (hitButton.label) {
-      handleStepSelection(hitButton.label, hitButton);
+    keysPressed[key] = true;
+
+    if (
+      gameState === "playing" &&
+      ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
+    ) {
+      event.preventDefault();
+    }
+
+    if (event.repeat) return;
+
+    if (
+      gameState === "playing" &&
+      (key === " " || key === "enter" || key === "e")
+    ) {
+      interactAtPlayerPosition();
+    } else if (
+      (key === "p" || key === "escape") &&
+      (gameState === "playing" || gameState === "paused")
+    ) {
+      togglePause();
     }
   });
+
+  window.addEventListener("keyup", (event) => {
+    if (event.key) keysPressed[event.key.toLowerCase()] = false;
+  });
+
+  window.addEventListener("blur", () => {
+    keysPressed = {};
+    pressedButtonId = null;
+  });
+
+  window.addEventListener("resize", invalidateCanvasRect, { passive: true });
+  window.addEventListener("scroll", invalidateCanvasRect, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopRenderLoop();
+    } else {
+      invalidateCanvasRect();
+      ensureRenderLoopActive();
+    }
+  });
+  window.addEventListener("pagehide", cleanupGameLoopsAndTimers);
 }
 
-window.addEventListener("mouseup", () => {
-  pressedButtonId = null;
-});
-
-window.addEventListener("keydown", (event) => {
-  const key = event.key ? event.key.toLowerCase() : "";
-
-  if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
-    if (key === "escape") {
-      event.preventDefault();
-      playButtonClickSound();
-      cancelRestartConfirmation();
-    }
-    return;
-  }
-
-  keysPressed[key] = true;
-
-  if (
-    gameState === "playing" &&
-    ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
-  ) {
-    event.preventDefault();
-  }
-
-  if (event.repeat) return;
-
-  if (
-    gameState === "playing" &&
-    (key === " " || key === "enter" || key === "e")
-  ) {
-    interactAtPlayerPosition();
-  } else if (
-    (key === "p" || key === "escape") &&
-    (gameState === "playing" || gameState === "paused")
-  ) {
-    togglePause();
-  }
-});
-
-window.addEventListener("keyup", (event) => {
-  if (event.key) keysPressed[event.key.toLowerCase()] = false;
-});
-
-window.addEventListener("blur", () => {
-  keysPressed = {};
-  pressedButtonId = null;
-});
-
-// Initialize HUD, audio controls, saved statistics, level cards, and start rendering loop
+// Initialize HUD, audio controls, saved statistics, level cards, event listeners, and render state
+initEventListeners();
 syncAudioControls();
 syncStatsMenuDisplay();
 syncLevelSelectCards();
