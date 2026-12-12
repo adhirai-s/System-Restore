@@ -327,58 +327,112 @@
 
         <!-- Instructions View -->
         <div id="instructionsView" class="menu-card menu-card--wide hidden" aria-hidden="true">
-          <p class="system-tag">RECOVERY MANUAL // SYSTEM GUIDE</p>
-          <h2 class="instructions-title">HOW TO PLAY SYSTEM RESTORE</h2>
+          <div class="menu-header menu-header--compact">
+            <p class="system-tag">RECOVERY MANUAL // BEGINNER GUIDE</p>
+            <h2 class="instructions-title">HOW TO PLAY SYSTEM RESTORE</h2>
+            <div class="menu-title-line" aria-hidden="true"></div>
+          </div>
 
           <div class="instructions-grid">
+            <!-- 1. Game Objective -->
             <article class="info-box">
-              <h3>OBJECTIVE</h3>
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <circle cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6" />
+                  <circle cx="10" cy="10" r="1.2" fill="currentColor" />
+                </svg>
+                <span>GAME OBJECTIVE</span>
+              </h3>
               <p>
-                Recover the damaged computer system by completing the correct recovery steps in order before the timer reaches zero.
+                Repair the damaged computer system before the countdown timer hits zero. Complete every recovery step in the right order to restore full system health.
               </p>
             </article>
 
+            <!-- 2. How to Complete Recovery Steps -->
             <article class="info-box">
-              <h3>KEYBOARD CONTROLS</h3>
-              <div class="controls-grid">
-                <div class="control-row">
-                  <span class="control-keys"><kbd>W</kbd> or <kbd>&uarr;</kbd></span>
-                  <span>Move Up</span>
-                </div>
-                <div class="control-row">
-                  <span class="control-keys"><kbd>A</kbd> or <kbd>&larr;</kbd></span>
-                  <span>Move Left</span>
-                </div>
-                <div class="control-row">
-                  <span class="control-keys"><kbd>S</kbd> or <kbd>&darr;</kbd></span>
-                  <span>Move Down</span>
-                </div>
-                <div class="control-row">
-                  <span class="control-keys"><kbd>D</kbd> or <kbd>&rarr;</kbd></span>
-                  <span>Move Right</span>
-                </div>
-              </div>
-              <ul class="controls-extra">
-                <li><kbd>Mouse</kbd> Select recovery options and buttons.</li>
-                <li><kbd>ESC</kbd> or <kbd>P</kbd> Pause or resume the game.</li>
-              </ul>
-            </article>
-
-            <article class="info-box">
-              <h3>LEVEL 1 RULES (TUTORIAL)</h3>
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <rect x="3" y="3" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <path d="M6.5 10.2 L9 12.6 L13.8 7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>RECOVERY STEPS</span>
+              </h3>
               <ul>
-                <li>Complete 4 steps in order: <strong>Scan System &rarr; Identify Errors &rarr; Select Restore Point &rarr; Restart System</strong>.</li>
-                <li>Time limit: <strong>60 seconds</strong> &bull; Reward: <strong>+100 pts</strong> per step.</li>
-                <li>Finish Level 1 to unlock Level 2.</li>
+                <li>Click options with the <strong>Mouse</strong> or move to them and press <kbd>Space</kbd>.</li>
+                <li>Execute steps in logical order: <strong>Scan &rarr; Errors &rarr; Restore &rarr; (Verify) &rarr; Restart</strong>.</li>
+                <li>Watch the monitor and status panel to see what comes next.</li>
               </ul>
             </article>
 
+            <!-- 3. Keyboard & Mouse Controls -->
+            <article class="info-box">
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <rect x="2" y="5" width="16" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+                  <line x1="5.5" y1="8.5" x2="7.5" y2="8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <line x1="9.5" y1="8.5" x2="11.5" y2="8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <line x1="13.5" y1="8.5" x2="14.5" y2="8.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <line x1="6.5" y1="11.8" x2="13.5" y2="11.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+                <span>CONTROLS</span>
+              </h3>
+              <ul class="controls-list">
+                <li><kbd>W</kbd> &ndash; Move Up</li>
+                <li><kbd>A</kbd> &ndash; Move Left</li>
+                <li><kbd>S</kbd> &ndash; Move Down</li>
+                <li><kbd>D</kbd> &ndash; Move Right</li>
+                <li><kbd>Arrow Keys</kbd> &ndash; Movement</li>
+                <li><kbd>Mouse</kbd> / <kbd>Space</kbd> &ndash; Select &bull; <kbd>P</kbd> / <kbd>ESC</kbd> &ndash; Pause</li>
+              </ul>
+            </article>
+
+            <!-- 4. Scoring System -->
+            <article class="info-box info-box--success">
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <polygon points="10,2 12.4,7.2 18,7.9 13.8,11.8 14.9,17.4 10,14.6 5.1,17.4 6.2,11.8 2,7.9 7.6,7.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                </svg>
+                <span>SCORING SYSTEM</span>
+              </h3>
+              <ul>
+                <li><strong>Level 1 Correct Step:</strong> +100 pts (no order penalty).</li>
+                <li><strong>Level 2 Correct Step:</strong> +150 pts.</li>
+                <li><strong>Level 2 Wrong Step:</strong> -50 pts &bull; <strong>Hazard Hit:</strong> -25 pts.</li>
+                <li>Your best score is saved automatically as your <strong>High Score</strong>.</li>
+              </ul>
+            </article>
+
+            <!-- 5. Hazards & Obstacles -->
             <article class="info-box info-box--danger">
-              <h3>LEVEL 2 RULES (CYBER CHALLENGE)</h3>
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <polygon points="10,2.5 18,16.5 2,16.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+                  <line x1="10" y1="8" x2="10" y2="12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                  <circle cx="10" cy="14.2" r="0.9" fill="currentColor" />
+                </svg>
+                <span>HAZARDS &amp; OBSTACLES</span>
+              </h3>
               <ul>
-                <li>Complete 5 steps in order (adds <strong>Verify System Files</strong> before Restart).</li>
-                <li>Time limit: <strong>90 seconds</strong> &bull; <strong>+150 pts</strong> right, <strong>-50 pts</strong> wrong.</li>
-                <li>Dodge moving red hazards around the computer (<strong>-25 pts</strong> on hit).</li>
+                <li>Spinning <strong>red, orange &amp; yellow drones</strong> patrol Level 2 along dashed lanes.</li>
+                <li>Touching a hazard triggers an alert flash and costs <strong>-25 pts</strong>.</li>
+                <li>Time your movement carefully between patrols to stay safe!</li>
+              </ul>
+            </article>
+
+            <!-- 6. Completing Level 1 & Level 2 -->
+            <article class="info-box">
+              <h3 class="info-heading">
+                <svg class="info-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <polygon points="10,2 17,6 10,10 3,6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                  <polyline points="3,10 10,14 17,10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                  <polyline points="3,14 10,18 17,14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+                </svg>
+                <span>COMPLETING LEVEL 1 &amp; 2</span>
+              </h3>
+              <ul>
+                <li><strong>Level 1 (60s):</strong> Follow the tutorial guide to finish all 4 steps and unlock Level 2.</li>
+                <li><strong>Level 2 (90s):</strong> Dodge hazards and finish 5 steps (adds <strong>Verify System Files</strong>) to win!</li>
               </ul>
             </article>
           </div>

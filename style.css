@@ -648,7 +648,7 @@ body {
 }
 
 .menu-card--wide {
-  width: min(820px, 96%);
+  width: min(920px, 98%);
 }
 
 .menu-card.hidden {
@@ -1163,62 +1163,106 @@ body {
   color: var(--text-muted);
 }
 
+.menu-header--compact {
+  margin-bottom: 10px;
+}
+
 .instructions-title {
-  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
   font-weight: 800;
   letter-spacing: 0.12em;
   color: #ffffff;
   text-shadow: 0 0 12px rgba(0, 212, 255, 0.65);
-  margin-bottom: 12px;
+  margin-bottom: 5px;
 }
 
 .instructions-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
   text-align: left;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .info-box {
-  padding: 10px 12px;
-  background: rgba(3, 9, 22, 0.82);
-  border: 1px solid rgba(0, 212, 255, 0.34);
+  padding: 9px 11px;
+  background: rgba(3, 9, 22, 0.86);
+  border: 1px solid rgba(0, 212, 255, 0.36);
   border-radius: 8px;
+  box-shadow: inset 0 0 12px rgba(0, 212, 255, 0.05);
+}
+
+.info-box--success {
+  border-color: rgba(34, 197, 94, 0.45);
 }
 
 .info-box--danger {
-  border-color: rgba(255, 77, 109, 0.45);
+  border-color: rgba(255, 77, 109, 0.52);
 }
 
-.info-box h3 {
+.info-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-family: "Consolas", "Courier New", monospace;
-  font-size: 0.78rem;
+  font-size: 0.74rem;
+  font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--neon-blue);
+  padding-bottom: 5px;
   margin-bottom: 6px;
+  border-bottom: 1px solid rgba(0, 212, 255, 0.22);
 }
 
-.info-box--danger h3 {
+.info-box--success .info-heading {
+  color: #4ade80;
+  border-bottom-color: rgba(34, 197, 94, 0.24);
+}
+
+.info-box--danger .info-heading {
   color: #ff5c77;
+  border-bottom-color: rgba(255, 77, 109, 0.24);
+}
+
+.info-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
 }
 
 .info-box p,
 .info-box li {
-  font-size: clamp(0.7rem, 1vw, 0.78rem);
-  line-height: 1.4;
+  font-size: clamp(0.67rem, 0.92vw, 0.74rem);
+  line-height: 1.38;
   color: var(--text-primary);
 }
 
 .info-box ul {
-  padding-left: 15px;
+  padding-left: 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.controls-list {
+  list-style: none;
+  padding-left: 0 !important;
+  gap: 4px;
+}
+
+.controls-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
 .info-box strong {
   color: #7dd3fc;
+}
+
+.info-box--success strong {
+  color: #86efac;
 }
 
 .info-box--danger strong {
@@ -1338,7 +1382,8 @@ kbd {
 }
 
 @media (max-width: 840px) {
-  .menu-showcase {
+  .menu-showcase,
+  .instructions-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
