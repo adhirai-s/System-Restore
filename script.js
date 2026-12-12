@@ -3183,83 +3183,107 @@ function drawLevel2CyberArena() {
 
 function drawHazards() {
   ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "bold 11.5px Consolas, monospace";
 
-  hazards.forEach((hazard, index) => {
-    const pulse = 1 + Math.sin(animationTime * 8 + index) * 0.14;
-    const spin = animationTime * (index % 2 === 0 ? 5.5 : -5.5);
+  for (let index = 0; index < hazards.length; index++) {
+    const hazard = hazards[index];
+    const r = hazard.radius;
+    const pulse = 1 + Math.sin(animationTime * 6 + index * 1.1) * 0.1;
+    const spinCW = animationTime * 3.8 + index;
+    const spinCCW = -animationTime * 5.2 - index;
+    const ripplePhase = (animationTime * 0.95 + index * 0.22) % 1;
 
-    // Subtle velocity motion trail behind moving firewall drone
+    // Lightweight 3-step fiery motion trail (red -> orange -> yellow, zero gradient allocs)
     const speedMag = Math.hypot(hazard.vx, hazard.vy);
     if (speedMag > 0) {
-      const tx = hazard.x - (hazard.vx / speedMag) * 18;
-      const ty = hazard.y - (hazard.vy / speedMag) * 18;
-      const trailGrad = ctx.createLinearGradient(tx, ty, hazard.x, hazard.y);
-      trailGrad.addColorStop(0, "rgba(255, 46, 99, 0)");
-      trailGrad.addColorStop(1, "rgba(255, 46, 99, 0.42)");
-      ctx.strokeStyle = trailGrad;
-      ctx.lineWidth = hazard.radius * 1.1;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(tx, ty);
-      ctx.lineTo(hazard.x, hazard.y);
-      ctx.stroke();
+      const nx = hazard.vx / speedMag;
+      const ny = hazard.vy / speedMag;
+      const trailColors = [
+        "rgba(239, 68, 68, 0.28)",
+        "rgba(249, 115, 22, 0.17)",
+        "rgba(250, 204, 21, 0.09)"
+      ];
+      for (let t = 0; t < 3; t++) {
+        const dist = (t + 1) * 6.5;
+        ctx.fillStyle = trailColors[t];
+        ctx.beginPath();
+        ctx.arc(hazard.x - nx * dist, hazard.y - ny * dist, r * (0.85 - t * 0.2), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Outer danger aura
-    ctx.fillStyle = "rgba(255, 46, 99, 0.16)";
+    // Subtle multi-layer warm glow (performant alternative to shadowBlur)
+    ctx.fillStyle = "rgba(239, 68, 68, 0.15)";
     ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius * 1.75 * pulse, 0, Math.PI * 2);
+    ctx.arc(hazard.x, hazard.y, r * 1.88 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // Dashed rotating targeting ring
+    ctx.fillStyle = "rgba(249, 115, 22, 0.22)";
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, r * 1.42 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Expanding yellow warning ripple ring
+    ctx.strokeStyle = `rgba(250, 204, 21, ${((1 - ripplePhase) * 0.48).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(hazard.x, hazard.y, r * (1.08 + ripplePhase * 0.92), 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Rotating yellow dashed warning reticle (clockwise)
     ctx.save();
     ctx.translate(hazard.x, hazard.y);
-    ctx.rotate(spin * 0.5);
+    ctx.rotate(spinCW);
     ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = "rgba(255, 140, 66, 0.78)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, hazard.radius * 1.32, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-
-    // Rotating sharp triangular plasma blades
-    ctx.fillStyle = "#ff8c42";
-    for (let a = 0; a < 4; a++) {
-      ctx.save();
-      ctx.rotate(spin + (a * Math.PI) / 2);
-      ctx.beginPath();
-      ctx.moveTo(hazard.radius * 0.65, -3);
-      ctx.lineTo(hazard.radius + 6, 0);
-      ctx.lineTo(hazard.radius * 0.65, 3);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
     ctx.restore();
 
-    // Pulsing crimson containment ring
-    ctx.strokeStyle = "#ff2e63";
-    ctx.lineWidth = 2.2;
-    ctx.shadowColor = "#ff2e63";
-    ctx.shadowBlur = 14;
+    // 6 counter-rotating sharp orange/red hazard spikes (visually distinct from rounded recovery UI)
+    ctx.save();
+    ctx.translate(hazard.x, hazard.y);
+    ctx.rotate(spinCCW);
+    for (let s = 0; s < 6; s++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.fillStyle = s % 2 === 0 ? "#fb923c" : "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(r * 0.65, -2.8);
+      ctx.lineTo(r + 6.5, 0);
+      ctx.lineTo(r * 0.65, 2.8);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Inner rotating orange warning diamond
+    ctx.fillStyle = "#450a0a";
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    // Dark crimson metallic core + warning symbol
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = "#9f1239";
+    ctx.strokeStyle = "#f97316";
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(hazard.x, hazard.y, hazard.radius * 0.78, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, -r * 0.68);
+    ctx.lineTo(r * 0.68, 0);
+    ctx.lineTo(0, r * 0.68);
+    ctx.lineTo(-r * 0.68, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = "#fff1f2";
-    ctx.font = "bold 11px Consolas, monospace";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    // Crisp bright yellow warning exclamation mark at center
+    ctx.fillStyle = "#fde047";
     ctx.fillText("!", hazard.x, hazard.y + 0.5);
-  });
+  }
 
   ctx.restore();
 }
