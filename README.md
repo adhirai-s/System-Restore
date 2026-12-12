@@ -16,7 +16,7 @@
 - [2. Game Objective](#2-game-objective)
 - [3. Main Game Features](#3-main-game-features)
 - [4. Level Descriptions](#4-level-descriptions)
-- [5. Technologies Used](#5-technologies-used)
+- [5. Technologies and Tools](#5-technologies-and-tools)
 - [6. Controls](#6-controls)
 - [7. How to Play](#7-how-to-play)
 - [8. Game Screenshots](#8-game-screenshots)
@@ -83,15 +83,17 @@ Restore full health to the damaged computer system before the countdown timer hi
 
 ---
 
-## 5. Technologies Used
+## 5. Technologies and Tools
 
-| Technology | Role in Project |
+| Technology / Tool | Purpose in Project |
 | :--- | :--- |
-| **HTML5** | Semantic structure for the boot overlay, HUD, Main Menu showcase, 6-card Instructions view, Game Statistics panel, confirmation dialogs, and `<canvas>` element (`index.html`). |
-| **CSS3** | Dark navy and cyan neon styling, glowing borders, keyframes, responsive breakpoints, and high-contrast `:focus-visible` accessibility rings (`style.css`). |
-| **JavaScript (ES6+)** | Game loop (`requestAnimationFrame`), state machine, level/timer/score logic, hazard collision detection, keyboard/mouse navigation, `localStorage` statistics, and Web Audio synthesis (`script.js`). |
-| **HTML5 Canvas (2D API)** | Offscreen-cached cyber grid, animated circuit paths, central diagnostic monitor, system status panel, checkpoints, rotating hazards, particles, and modal overlays. |
-| **Git & GitHub** | Version control and repository hosting. |
+| **HTML5** | Defines the semantic game structure in `index.html`, including the boot overlay, top HUD bar, Main Menu, Instructions view, Game Statistics panel, confirmation modals, and `<canvas>` element. |
+| **CSS3** | Handles visual styling and responsive design in `style.css`, including the dark navy and cyan neon theme, animations, accessible focus rings, and multi-device breakpoints. |
+| **JavaScript (ES6+)** | Powers the core game logic and interactions in `script.js`, managing the animation loop, level states, countdown timers, scoring, collision detection, keyboard/mouse controls, Web Audio sound synthesis, and `localStorage` statistics. |
+| **HTML5 Canvas** | Provides custom 2D game rendering inside `#gameCanvas`, drawing the cyber background grid, animated circuits, central monitor, System Status panel, recovery buttons/checkpoints, Level 2 hazards, player indicator, and result overlays. |
+| **Git** | Tracks source code changes, commits, and development history locally across iterations. |
+| **GitHub** | Hosts the project repository remotely for backup, sharing, and collaboration. |
+| **Antigravity** | Used as the AI-assisted development environment for building, refining, reviewing, and organizing project files. |
 
 ---
 
