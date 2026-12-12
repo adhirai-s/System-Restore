@@ -22,7 +22,8 @@
 - [8. Game Screenshots](#8-game-screenshots)
 - [9. Installation and Running](#9-installation-and-running)
 - [10. Project Structure](#10-project-structure)
-- [11. Future Improvements](#11-future-improvements)
+- [11. Project Architecture](#11-project-architecture)
+- [12. Future Improvements](#12-future-improvements)
 
 ---
 
@@ -194,7 +195,57 @@ System Restore/
 
 ---
 
-## 11. Future Improvements
+## 11. Project Architecture
+
+**SYSTEM RESTORE** follows a clean, beginner-friendly **three-file client-side web architecture** with no external libraries or backend server required. Structure, styling, and game logic are separated cleanly into `index.html`, `style.css`, and `script.js`, powered directly by built-in browser APIs (`HTML5 Canvas`, `Web Audio API`, and `localStorage`).
+
+### Architecture Diagram
+
+```text
++-----------------------------------------------------------------------+
+|                         SYSTEM RESTORE (Browser)                      |
++-----------------------------------------------------------------------+
+|                                                                       |
+|  1. index.html (Structure & UI Containers)                            |
+|     ├── Top HUD Bar (Level, Score, Digital Timer, Task Progress)      |
+|     ├── Screen Frame                                                  |
+|     │    ├── #loadingScreen (Boot Animation Overlay)                  |
+|     │    ├── #startScreen (Main Menu & Instructions Overlay)          |
+|     │    ├── #restartConfirmOverlay (Restart Confirmation Modal)      |
+|     │    └── <canvas id="gameCanvas"> (960x540 2D Gameplay Screen)    |
+|     ├── #gameStatsPanel (Live 4-Card Statistics Bar)                  |
+|     └── Bottom Status Footer                                          |
+|                                                                       |
+|  2. style.css (Visual Design & Responsive Layout)                     |
+|     ├── Dark Navy & Cyan Neon Theme Variables (:root)                 |
+|     ├── Boot, HUD, Card & Modal Styling + Focus Indicators            |
+|     └── Responsive 16:9 Scaling (Desktop, Laptop, Tablet, Mobile)     |
+|                                                                       |
+|  3. script.js (Game Engine, Rendering & Controls)                     |
+|     ├── Input Listeners (Mouse, Keyboard WASD/Arrows/Space/P/Esc)     |
+|     ├── Game State Machine ("start" -> "playing" -> "win"/"gameover") |
+|     ├── Update Loop (Timer, Movement, Step Order, Hazard Collisions)  |
+|     ├── HTML5 Canvas 2D Renderer (Monitor, Circuits, Hazards, Modals) |
+|     ├── DOM Sync (HUD Pills, Progress Bars, Live Statistics Cards)    |
+|     ├── Web Audio API Synth (Music Loop + Procedural SFX + Mute)      |
+|     └── localStorage (High Score, Lifetime Stats & Sound Preferences) |
++-----------------------------------------------------------------------+
+```
+
+### How Each File Works
+
+- **`index.html` — Structure & Semantic Containers:**
+  Defines the page layout, top **HUD** (`LEVEL`, `SCORE`, `TIME`, `TASKS`), the `<canvas id="gameCanvas">` (`960×540`) play area, the HTML overlays (**Boot Screen**, **Main Menu**, **Instructions**, and **Restart Confirmation**), the 4-card **Game Statistics** panel, and accessible ARIA attributes (`aria-label`, `aria-live`).
+- **`style.css` — Visual Design & Responsive Styling:**
+  Controls the visual presentation outside the Canvas—including dark navy backgrounds, cyan neon borders and text glows, CSS keyframe animations (boot ring/beam, HUD pulses, menu transitions), high-visibility `:focus-visible` focus rings, and responsive breakpoints that scale the `16:9` container smoothly across laptop, desktop, tablet, and mobile screens.
+- **`script.js` — Game Loop, Logic & Browser APIs:**
+  Connects user input, gameplay rules, rendering, audio, and persistence in organized sections:
+  - **HTML5 Canvas Usage:** Draws the interactive 2D playfield inside `#gameCanvas`—using offscreen-cached cyber grid backgrounds, animated circuit lines, the live **System Status** panel, the central diagnostic monitor with per-step animations, clickable recovery steps/checkpoints, Level 2 moving hazards, player indicator, and Canvas overlays (**PAUSED**, **LEVEL 1 COMPLETED!**, **`SYSTEM RESTORED!`**, and **SYSTEM RECOVERY FAILED**).
+  - **JavaScript Gameplay Control:** Runs a smooth `requestAnimationFrame` loop (`animate` → `update(deltaTime)` → `render(deltaTime)`) that tracks `gameState`, updates countdown timers only while actively playing, moves the player probe, checks Level 2 hazard collisions, validates recovery steps in exact order, updates HUD/statistics cards only when values change, and synthesizes music/SFX via the Web Audio API while saving scores and preferences in `localStorage`.
+
+---
+
+## 12. Future Improvements
 
 - **Additional Recovery Stages:** Add Level 3+ scenarios with multi-server clusters, locked firewall gates, and randomized arena layouts.
 - **Difficulty Modes:** Add Easy, Normal, and Hard presets adjusting countdown timers, hazard patrol speeds, and score multipliers.
