@@ -2564,17 +2564,18 @@ function drawPauseOverlay() {
 function drawEndOverlay() {
   const fade = Math.min(1, Math.max(0.05, endOverlayFade));
   const slideOffset = (1 - fade) * 14;
+  const isFinalVictory = gameState === "win";
 
   let accentColor = "#00d4ff";
   let badgeText = "STAGE 1 CLEAR // TUTORIAL COMPLETE";
   let titleText = "LEVEL 1 VICTORY!";
   let congratsText = "Congratulations! System repaired & Level 2 is now unlocked!";
 
-  if (gameState === "win") {
-    accentColor = "#22c55e";
-    badgeText = "MISSION ACCOMPLISHED // ALL LEVELS RESTORED";
-    titleText = "LEVEL 2 VICTORY!";
-    congratsText = "Congratulations! You defeated all cyber threats & restored the core!";
+  if (isFinalVictory) {
+    accentColor = "#00d4ff";
+    badgeText = "ALL LEVELS COMPLETE // MISSION ACCOMPLISHED";
+    titleText = "SYSTEM RESTORED!";
+    congratsText = "Congratulations! Both recovery levels completed — core systems are online!";
   } else if (gameState === "gameover") {
     accentColor = "#ff4d6d";
     badgeText = `SYSTEM FAILURE // LEVEL ${currentLevel} TIMED OUT`;
@@ -2584,18 +2585,52 @@ function drawEndOverlay() {
 
   ctx.save();
   ctx.globalAlpha = fade;
-  ctx.fillStyle = "rgba(2, 6, 16, 0.85)";
+  ctx.fillStyle = "rgba(2, 6, 16, 0.86)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-  // Celebratory cyber spark particles behind Level 2 Victory modal
-  if (gameState === "win") {
-    for (let p = 0; p < 22; p++) {
-      const px = ((p * 97 + animationTime * (28 + (p % 4) * 9)) % (CANVAS_WIDTH - 40)) + 20;
-      const py = ((p * 61 + Math.sin(animationTime * 2 + p) * 24 + animationTime * 34) % (CANVAS_HEIGHT - 30)) + 15;
-      const sparkAlpha = 0.25 + 0.35 * Math.sin(animationTime * 5 + p);
-      ctx.fillStyle = p % 3 === 0 ? `rgba(250, 204, 21, ${sparkAlpha})` : p % 2 === 0 ? `rgba(34, 197, 94, ${sparkAlpha})` : `rgba(0, 212, 255, ${sparkAlpha})`;
+  // Celebration animation with expanding rings & glowing particles on Final Victory
+  if (isFinalVictory) {
+    for (let r = 0; r < 2; r++) {
+      const ringPhase = (animationTime * 0.42 + r * 0.5) % 1;
+      const ringRadius = 110 + ringPhase * 320;
+      const ringAlpha = (1 - ringPhase) * 0.24;
+      ctx.strokeStyle = r === 0 ? `rgba(0, 212, 255, ${ringAlpha})` : `rgba(74, 222, 128, ${ringAlpha})`;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(px, py, (p % 3) + 1.5, 0, Math.PI * 2);
+      ctx.arc(CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, ringRadius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    for (let p = 0; p < 34; p++) {
+      const speedX = 16 + (p % 5) * 6;
+      const speedY = 22 + (p % 4) * 8;
+      const px = ((p * 89 + animationTime * speedX + Math.sin(animationTime * 1.6 + p) * 18) % (CANVAS_WIDTH - 28)) + 14;
+      const py =
+        CANVAS_HEIGHT -
+        (((p * 53 + animationTime * speedY) % (CANVAS_HEIGHT - 24)) + 12);
+      const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(animationTime * 4.8 + p * 0.9));
+      const coreRadius = 1.6 + (p % 3) * 0.8;
+
+      let haloColor = `rgba(0, 212, 255, ${(0.22 * twinkle).toFixed(3)})`;
+      let coreColor = `rgba(103, 232, 249, ${(0.9 * twinkle).toFixed(3)})`;
+      if (p % 4 === 0) {
+        haloColor = `rgba(74, 222, 128, ${(0.22 * twinkle).toFixed(3)})`;
+        coreColor = `rgba(134, 239, 172, ${(0.9 * twinkle).toFixed(3)})`;
+      } else if (p % 7 === 0) {
+        haloColor = `rgba(250, 204, 21, ${(0.2 * twinkle).toFixed(3)})`;
+        coreColor = `rgba(253, 224, 71, ${(0.88 * twinkle).toFixed(3)})`;
+      }
+
+      // Soft outer glow halo
+      ctx.fillStyle = haloColor;
+      ctx.beginPath();
+      ctx.arc(px, py, coreRadius * 3.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright particle core
+      ctx.fillStyle = coreColor;
+      ctx.beginPath();
+      ctx.arc(px, py, coreRadius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -2604,13 +2639,13 @@ function drawEndOverlay() {
 
   // Main cyber-tech victory / game-over card
   const modalGrad = ctx.createLinearGradient(200, 70, 200, 468);
-  modalGrad.addColorStop(0, gameState === "win" ? "#0a1f3c" : "#08142a");
+  modalGrad.addColorStop(0, isFinalVictory ? "#081f42" : "#08142a");
   modalGrad.addColorStop(1, "#040a18");
   drawRoundedPanel(200, 70, 560, 398, 12, modalGrad, accentColor, accentColor);
 
-  // Decorative cyber corner brackets + outer victory ring glow on Level 2 Win
-  if (gameState === "win") {
-    ctx.strokeStyle = "#4ade80";
+  // Decorative cyber corner brackets on Final Victory card
+  if (isFinalVictory) {
+    ctx.strokeStyle = "#67e8f9";
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(202, 92);
@@ -2630,50 +2665,61 @@ function drawEndOverlay() {
 
   // Top decorative cyber pill badge
   drawRoundedPanel(
-    310,
+    280,
     84,
-    340,
+    400,
     24,
     12,
-    "rgba(3, 9, 22, 0.9)",
-    accentColor,
+    "rgba(3, 9, 22, 0.92)",
+    isFinalVictory ? "#4ade80" : accentColor,
     null
   );
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = accentColor;
-  ctx.font = "bold 11px Consolas, monospace";
-  ctx.fillText(badgeText, CANVAS_WIDTH / 2, 96);
+  ctx.fillStyle = isFinalVictory ? "#4ade80" : accentColor;
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText(badgeText, CANVAS_WIDTH / 2, 96.5);
 
   // Main Title
-  ctx.shadowColor = accentColor;
-  ctx.shadowBlur = 16;
-  ctx.font = "bold 28px Consolas, monospace";
-  ctx.fillText(titleText, CANVAS_WIDTH / 2, 132);
+  ctx.fillStyle = isFinalVictory ? "#ffffff" : accentColor;
+  ctx.shadowColor = isFinalVictory ? "#00d4ff" : accentColor;
+  ctx.shadowBlur = isFinalVictory ? 20 : 16;
+  ctx.font = `bold ${isFinalVictory ? 31 : 28}px Consolas, monospace`;
+  ctx.fillText(titleText, CANVAS_WIDTH / 2, 130);
 
   // Congratulatory / Status Message
   ctx.shadowBlur = 0;
   ctx.fillStyle = gameState === "gameover" ? "#fecdd3" : "#e2f5ff";
-  ctx.font = "12.5px Consolas, monospace";
-  ctx.fillText(congratsText, CANVAS_WIDTH / 2, 162);
+  ctx.font = "12px Consolas, monospace";
+  ctx.fillText(congratsText, CANVAS_WIDTH / 2, 158);
 
-  // Score & High Score Banner
-  ctx.fillStyle = "#00d4ff";
+  // Highlighted Score & High Score Banner Box
+  drawRoundedPanel(
+    244,
+    173,
+    472,
+    30,
+    7,
+    "rgba(3, 10, 24, 0.92)",
+    isFinalVictory ? "rgba(0, 212, 255, 0.58)" : "rgba(0, 212, 255, 0.34)",
+    isFinalVictory ? "rgba(0, 212, 255, 0.25)" : null
+  );
+  ctx.fillStyle = isFinalVictory ? "#67e8f9" : "#00d4ff";
   ctx.font = "bold 14.5px Consolas, monospace";
   const highBadge = runStats.isNewHighScore ? "  [NEW HIGH!]" : "";
   ctx.fillText(
     `FINAL SCORE: ${score}   |   HIGH SCORE: ${stats.highScore}${highBadge}`,
     CANVAS_WIDTH / 2,
-    190
+    188.5
   );
 
   // Statistics Breakdown Panel
   drawRoundedPanel(
     232,
-    208,
+    212,
     496,
-    162,
+    158,
     8,
     "rgba(3, 9, 22, 0.9)",
     "rgba(0, 212, 255, 0.34)",
@@ -2686,7 +2732,7 @@ function drawEndOverlay() {
           label: "Level 1 Time Taken",
           value: formatDuration(runStats.level1TimeTaken)
         }
-      : gameState === "win"
+      : isFinalVictory
         ? {
             label: "Time Taken (L1 / L2)",
             value: `${formatDuration(runStats.level1TimeTaken)} / ${formatDuration(runStats.level2TimeTaken)}`
@@ -2717,7 +2763,7 @@ function drawEndOverlay() {
   ];
 
   statRows.forEach((row, index) => {
-    const ry = 230 + index * 28;
+    const ry = 232 + index * 28;
     ctx.textAlign = "left";
     ctx.fillStyle = "#94a3b8";
     ctx.font = "13px Consolas, monospace";
@@ -2759,7 +2805,7 @@ function drawEndOverlay() {
       modalRightRect,
       "Main Menu",
       hoveredButtonId === modalRightRect.id,
-      "#88a9c9"
+      isFinalVictory ? "#7dd3fc" : "#88a9c9"
     );
   }
 
