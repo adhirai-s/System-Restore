@@ -574,6 +574,195 @@ body {
   display: none;
 }
 
+/* =========================================
+   4B. Cyber-Tech Boot & Loading Screen
+   ========================================= */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  text-align: center;
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.34s ease, transform 0.34s ease;
+  background-color: #020817;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(0, 212, 255, 0.2) 0%, rgba(2, 6, 18, 0.96) 72%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg stroke='%2300d4ff' stroke-opacity='0.14' stroke-width='1' fill='none'%3E%3Cpath d='M0 24 H34 L48 38 H84'/%3E%3Cpath d='M120 84 H86 L72 70 H30'/%3E%3Cpath d='M60 0 V24 L46 38 V62'/%3E%3Ccircle cx='84' cy='38' r='2' fill='%2300d4ff' fill-opacity='0.24'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover, 120px 120px;
+}
+
+.loading-overlay--exiting {
+  opacity: 0;
+  transform: scale(1.02);
+  pointer-events: none;
+}
+
+.loading-overlay.hidden {
+  display: none;
+}
+
+.loading-card {
+  width: min(500px, 95%);
+  padding: clamp(16px, 2.4vw, 26px) clamp(16px, 2.6vw, 28px);
+  background: linear-gradient(170deg, rgba(8, 22, 54, 0.95) 0%, rgba(4, 10, 26, 0.98) 100%);
+  border: 1.5px solid rgba(0, 212, 255, 0.62);
+  border-radius: 12px;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.85),
+    0 0 34px rgba(0, 212, 255, 0.28),
+    inset 0 0 22px rgba(0, 212, 255, 0.1);
+}
+
+.loading-boot-graphic {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.boot-monitor-svg {
+  width: min(176px, 44vw);
+  height: auto;
+  filter: drop-shadow(0 0 12px rgba(0, 212, 255, 0.35));
+}
+
+.boot-ring-spin {
+  transform-origin: 90px 48px;
+  animation: bootRingRotate 1.05s linear infinite;
+}
+
+.boot-core-pulse {
+  animation: bootCorePulse 0.9s ease-in-out infinite alternate;
+}
+
+.boot-scan-beam {
+  animation: bootBeamSweep 1.15s ease-in-out infinite alternate;
+}
+
+@keyframes bootRingRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bootCorePulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bootBeamSweep {
+  from {
+    transform: translateY(0px);
+    opacity: 0.25;
+  }
+  to {
+    transform: translateY(50px);
+    opacity: 0.65;
+  }
+}
+
+.loading-title {
+  font-size: clamp(1.45rem, 3vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  color: #ffffff;
+  text-shadow:
+    0 0 10px var(--neon-blue),
+    0 0 24px rgba(0, 212, 255, 0.72);
+  margin-bottom: 6px;
+}
+
+.loading-title-line {
+  margin-bottom: 12px;
+}
+
+.loading-message {
+  min-height: 1.4em;
+  margin-bottom: 10px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: clamp(0.75rem, 1.05vw, 0.86rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #bae6fd;
+}
+
+.loading-progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.loading-progress-track {
+  flex: 1;
+  height: 12px;
+  padding: 2px;
+  background: rgba(2, 8, 22, 0.95);
+  border: 1px solid rgba(0, 212, 255, 0.58);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 0 8px rgba(0, 212, 255, 0.16);
+}
+
+.loading-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1d8cf8 0%, #00d4ff 65%, #a5f3fc 100%);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.85);
+}
+
+.loading-percent {
+  min-width: 42px;
+  text-align: right;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.84rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #67e8f9;
+}
+
+.loading-skip-btn {
+  padding: 6px 16px;
+  min-height: 32px;
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e0f7ff;
+  background: rgba(0, 212, 255, 0.12);
+  border: 1px solid rgba(0, 212, 255, 0.65);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.loading-skip-btn:hover {
+  background: var(--neon-blue);
+  color: #030917;
+  box-shadow: 0 0 16px rgba(0, 212, 255, 0.72);
+}
+
+.loading-skip-btn:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+  background: var(--neon-blue);
+  color: #030917;
+  box-shadow: 0 0 18px rgba(253, 224, 71, 0.78);
+}
+
 .confirm-overlay {
   position: absolute;
   inset: 0;

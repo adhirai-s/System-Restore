@@ -4,6 +4,13 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas && typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
 
+const loadingScreen = document.getElementById("loadingScreen");
+const loadingProgressBar = document.getElementById("loadingProgressBar");
+const loadingBarFill = document.getElementById("loadingBarFill");
+const loadingPercent = document.getElementById("loadingPercent");
+const loadingMessage = document.getElementById("loadingMessage");
+const skipLoadingBtn = document.getElementById("skipLoadingBtn");
+
 const startScreen = document.getElementById("startScreen");
 const mainMenuView = document.getElementById("mainMenuView");
 const instructionsView = document.getElementById("instructionsView");
@@ -118,9 +125,19 @@ function getLevelConfig(level = currentLevel) {
 }
 
 let animationFrameId = null;
+let loadingRafId = null;
+let loadingFadeTimeoutId = null;
+let hasCompletedBootSequence = false;
 let isMenuExiting = false;
 let lastActionTimestamp = 0;
 let hasInitializedListeners = false;
+
+const BOOT_INIT_STEPS = [
+  { threshold: 0, text: "Powering diagnostic core..." },
+  { threshold: 25, text: "Initializing recovery kernel..." },
+  { threshold: 55, text: "Mounting restore modules & sensors..." },
+  { threshold: 85, text: "System interface ready." }
+];
 
 // Performance caches (offscreen backgrounds, gradients, HUD diff state, layout rect)
 let cachedCanvasRect = null;
@@ -5017,9 +5034,103 @@ function cleanupGameLoopsAndTimers() {
     window.clearTimeout(menuHideTimeoutId);
     menuHideTimeoutId = null;
   }
+  if (loadingRafId !== null) {
+    cancelAnimationFrame(loadingRafId);
+    loadingRafId = null;
+  }
+  if (loadingFadeTimeoutId !== null) {
+    window.clearTimeout(loadingFadeTimeoutId);
+    loadingFadeTimeoutId = null;
+  }
   isMenuExiting = false;
   keysPressed = {};
   pressedButtonId = null;
+}
+
+function getBootMessageForPercent(percent) {
+  let msg = BOOT_INIT_STEPS[0].text;
+  for (let i = 0; i < BOOT_INIT_STEPS.length; i++) {
+    if (percent >= BOOT_INIT_STEPS[i].threshold) {
+      msg = BOOT_INIT_STEPS[i].text;
+    }
+  }
+  return msg;
+}
+
+function updateLoadingProgress(percent) {
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  if (loadingBarFill) {
+    loadingBarFill.style.width = `${clamped}%`;
+  }
+  safeSetText(loadingPercent, `${clamped}%`);
+  safeSetText(loadingMessage, getBootMessageForPercent(clamped));
+  safeSetAttr(loadingProgressBar, "aria-valuenow", String(clamped));
+}
+
+function completeBootSequence() {
+  if (hasCompletedBootSequence) return;
+  hasCompletedBootSequence = true;
+
+  if (loadingRafId !== null) {
+    cancelAnimationFrame(loadingRafId);
+    loadingRafId = null;
+  }
+  if (loadingFadeTimeoutId !== null) {
+    window.clearTimeout(loadingFadeTimeoutId);
+    loadingFadeTimeoutId = null;
+  }
+
+  if (!loadingScreen) return;
+  updateLoadingProgress(100);
+  safeAddClass(loadingScreen, "loading-overlay--exiting");
+  safeSetAttr(loadingScreen, "aria-hidden", "true");
+
+  loadingFadeTimeoutId = window.setTimeout(() => {
+    safeAddClass(loadingScreen, "hidden");
+    if (loadingScreen) loadingScreen.style.display = "none";
+    loadingFadeTimeoutId = null;
+    invalidateCanvasRect();
+    focusElementSafely(startButton);
+  }, 340);
+}
+
+function startBootSequence() {
+  if (!loadingScreen) {
+    hasCompletedBootSequence = true;
+    return;
+  }
+
+  const prefersReducedMotion =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const bootDurationMs = prefersReducedMotion ? 260 : 1350;
+  const bootStart = performance.now();
+  let lastShownPercent = -1;
+
+  updateLoadingProgress(0);
+
+  function stepBoot(now) {
+    if (hasCompletedBootSequence) return;
+    const elapsed = now - bootStart;
+    const rawProgress = Math.min(1, elapsed / bootDurationMs);
+    const easedProgress = 1 - Math.pow(1 - rawProgress, 2);
+    const percent = Math.round(easedProgress * 100);
+
+    if (percent !== lastShownPercent) {
+      lastShownPercent = percent;
+      updateLoadingProgress(percent);
+    }
+
+    if (rawProgress >= 1) {
+      loadingRafId = null;
+      completeBootSequence();
+      return;
+    }
+
+    loadingRafId = requestAnimationFrame(stepBoot);
+  }
+
+  loadingRafId = requestAnimationFrame(stepBoot);
 }
 
 function animate(timestamp) {
@@ -5090,6 +5201,11 @@ function initEventListeners() {
   if (hasInitializedListeners) return;
   hasInitializedListeners = true;
 
+  bindClick(skipLoadingBtn, (event) => {
+    if (event && event.detail > 0) skipLoadingBtn.blur();
+    playButtonClickSound();
+    completeBootSequence();
+  });
   bindClick(startButton, (event) => {
     if (event && event.detail > 0) startButton.blur();
     playButtonClickSound();
@@ -5264,6 +5380,19 @@ function initEventListeners() {
   window.addEventListener("keydown", (event) => {
     const key = event.key ? event.key.toLowerCase() : "";
 
+    if (
+      !hasCompletedBootSequence &&
+      loadingScreen &&
+      !loadingScreen.classList.contains("hidden")
+    ) {
+      if (key === "enter" || key === " " || key === "escape") {
+        event.preventDefault();
+        playButtonClickSound();
+        completeBootSequence();
+      }
+      return;
+    }
+
     if (restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden")) {
       if (key === "escape") {
         event.preventDefault();
@@ -5350,10 +5479,11 @@ function initEventListeners() {
   window.addEventListener("pagehide", cleanupGameLoopsAndTimers);
 }
 
-// Initialize HUD, audio controls, saved statistics, level cards, event listeners, and render state
+// Initialize HUD, audio controls, saved statistics, level cards, event listeners, render state, and boot sequence
 initEventListeners();
 syncAudioControls();
 syncStatsMenuDisplay();
 syncLevelSelectCards();
 syncHud();
 startRenderLoop();
+startBootSequence();
