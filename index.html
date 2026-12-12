@@ -23,32 +23,72 @@
           <span class="hud-timer__dot" aria-hidden="true"></span>
           <span class="hud-timer__label">TIME</span>
           <span id="hudTimer" class="hud-timer__clock">--:--</span>
+          <span id="hudTimerState" class="hud-timer__state hidden" aria-live="polite"></span>
         </div>
         <span id="hudProgress" class="hud-pill">PROGRESS: 0/0</span>
       </div>
 
-      <div class="hud-controls">
+      <div class="hud-controls" role="group" aria-label="Game and Sound Controls">
         <div class="audio-controls-group" role="group" aria-label="Sound Controls">
-          <button id="musicButton" class="hud-btn audio-btn" type="button" aria-pressed="true" title="Toggle background music">
+          <button
+            id="musicButton"
+            class="hud-btn audio-btn"
+            type="button"
+            aria-pressed="true"
+            aria-label="Background music: On. Click to turn off"
+            title="Toggle background music"
+          >
             <span class="audio-btn__label">Music</span>
             <span id="musicStateBadge" class="audio-badge audio-badge--on">ON</span>
           </button>
-          <button id="sfxButton" class="hud-btn audio-btn" type="button" aria-pressed="true" title="Toggle sound effects">
+          <button
+            id="sfxButton"
+            class="hud-btn audio-btn"
+            type="button"
+            aria-pressed="true"
+            aria-label="Sound effects: On. Click to turn off"
+            title="Toggle sound effects"
+          >
             <span class="audio-btn__label">SFX</span>
             <span id="sfxStateBadge" class="audio-badge audio-badge--on">ON</span>
           </button>
-          <button id="muteButton" class="hud-btn audio-btn audio-btn--mute" type="button" aria-pressed="false" title="Mute or unmute all music and sound effects">
+          <button
+            id="muteButton"
+            class="hud-btn audio-btn audio-btn--mute"
+            type="button"
+            aria-pressed="false"
+            aria-label="Mute all audio: Off. Click to mute music and sound effects"
+            title="Mute or unmute all music and sound effects"
+          >
             <span class="audio-btn__label">Mute</span>
             <span id="muteStateBadge" class="audio-badge audio-badge--off">OFF</span>
           </button>
         </div>
-        <button id="pauseButton" class="hud-btn" type="button" disabled>
+        <button
+          id="pauseButton"
+          class="hud-btn"
+          type="button"
+          aria-label="Pause active game"
+          disabled
+        >
           Pause
         </button>
-        <button id="restartButton" class="hud-btn hud-btn--restart" type="button" disabled>
+        <button
+          id="restartButton"
+          class="hud-btn hud-btn--restart"
+          type="button"
+          aria-label="Restart current level"
+          disabled
+        >
           Restart Game
         </button>
-        <button id="mainMenuButton" class="hud-btn hud-btn--secondary" type="button" disabled>
+        <button
+          id="mainMenuButton"
+          class="hud-btn hud-btn--secondary"
+          type="button"
+          aria-label="Return to Main Menu"
+          disabled
+        >
           Main Menu
         </button>
       </div>
@@ -60,7 +100,8 @@
         id="gameCanvas"
         width="960"
         height="540"
-        aria-label="System Restore game screen"
+        tabindex="0"
+        aria-label="System Restore interactive 2D game area. Move with W A S D or Arrow keys, press Space or Enter to select a highlighted recovery option, and press P or Escape to pause."
       ></canvas>
 
       <!-- Main Menu & Instructions Overlay -->
@@ -81,7 +122,7 @@
                 Recover the damaged computer system by identifying errors, selecting the correct restore points, and completing all recovery steps.
               </p>
               <div class="menu-objective__meta">
-                <span class="objective-chip objective-chip--alert">STATUS: DAMAGED</span>
+                <span class="objective-chip objective-chip--alert">[!] STATUS: DAMAGED</span>
                 <span class="objective-chip">2 TIMED LEVELS</span>
               </div>
             </section>
@@ -267,10 +308,20 @@
           </div>
 
           <div class="menu-actions">
-            <button id="startButton" class="start-btn" type="button">
+            <button
+              id="startButton"
+              class="start-btn"
+              type="button"
+              aria-label="Start Game — Play Level 1 System Recovery"
+            >
               START GAME
             </button>
-            <button id="instructionsButton" class="menu-secondary-btn" type="button">
+            <button
+              id="instructionsButton"
+              class="menu-secondary-btn"
+              type="button"
+              aria-label="Instructions — View simple rules, scoring, and keyboard controls"
+            >
               INSTRUCTIONS
             </button>
           </div>
@@ -282,7 +333,12 @@
               <span class="menu-stat">STEPS: <strong id="menuStepsCompleted">0</strong></span>
               <span class="menu-stat">CORRECT / WRONG: <strong id="menuAccuracy">0 / 0</strong></span>
             </div>
-            <button id="resetStatsButton" class="menu-reset-btn" type="button">
+            <button
+              id="resetStatsButton"
+              class="menu-reset-btn"
+              type="button"
+              aria-label="Reset saved high score and game statistics"
+            >
               Reset Statistics
             </button>
           </div>
@@ -292,10 +348,20 @@
               Reset high score and all saved statistics?
             </span>
             <div class="reset-confirm__actions">
-              <button id="confirmResetBtn" class="menu-reset-btn menu-reset-btn--danger" type="button">
+              <button
+                id="confirmResetBtn"
+                class="menu-reset-btn menu-reset-btn--danger"
+                type="button"
+                aria-label="Confirm reset of saved high score and statistics"
+              >
                 Confirm Reset
               </button>
-              <button id="cancelResetBtn" class="menu-reset-btn" type="button">
+              <button
+                id="cancelResetBtn"
+                class="menu-reset-btn"
+                type="button"
+                aria-label="Cancel statistics reset"
+              >
                 Cancel
               </button>
             </div>
@@ -304,7 +370,12 @@
           <div class="level-select" aria-label="Level Selection">
             <p class="section-label">LEVEL SELECTION</p>
             <div class="level-grid">
-              <button id="selectLevel1Btn" class="level-card" type="button">
+              <button
+                id="selectLevel1Btn"
+                class="level-card"
+                type="button"
+                aria-label="Level 1: System Recovery. Unlocked. 4 steps in 60 seconds, repair tutorial."
+              >
                 <span class="level-card__header">
                   <span class="level-card__title">LEVEL 1</span>
                   <span class="level-badge level-badge--unlocked">UNLOCKED</span>
@@ -313,7 +384,13 @@
                 <span class="level-card__meta">4 Steps &bull; 60s &bull; Repair Tutorial</span>
               </button>
 
-              <button id="selectLevel2Btn" class="level-card level-card--locked" type="button" disabled>
+              <button
+                id="selectLevel2Btn"
+                class="level-card level-card--locked"
+                type="button"
+                aria-label="Level 2: Advanced System Recovery. Locked. Complete Level 1 to unlock."
+                disabled
+              >
                 <span class="level-card__header">
                   <span class="level-card__title">LEVEL 2</span>
                   <span id="level2Badge" class="level-badge level-badge--locked">LOCKED</span>
@@ -384,6 +461,7 @@
                 <li><kbd>D</kbd> &ndash; Move Right</li>
                 <li><kbd>Arrow Keys</kbd> &ndash; Movement</li>
                 <li><kbd>Mouse</kbd> / <kbd>Space</kbd> &ndash; Select &bull; <kbd>P</kbd> / <kbd>ESC</kbd> &ndash; Pause</li>
+                <li><kbd>Tab</kbd> / <kbd>Arrows</kbd> &ndash; Navigate Menus &bull; <kbd>Enter</kbd> &ndash; Activate</li>
               </ul>
             </article>
 
@@ -396,7 +474,7 @@
                 <span>SCORING SYSTEM</span>
               </h3>
               <ul>
-                <li><strong>Level 1 Correct Step:</strong> +100 pts (no order penalty).</li>
+                <li><strong>Level 1 Correct Step:</strong> +100 pts (no wrong-order penalty).</li>
                 <li><strong>Level 2 Correct Step:</strong> +150 pts.</li>
                 <li><strong>Level 2 Wrong Step:</strong> -50 pts &bull; <strong>Hazard Hit:</strong> -25 pts.</li>
                 <li>Your best score is saved automatically as your <strong>High Score</strong>.</li>
@@ -414,9 +492,9 @@
                 <span>HAZARDS &amp; OBSTACLES</span>
               </h3>
               <ul>
-                <li>Spinning <strong>red, orange &amp; yellow drones</strong> patrol Level 2 along dashed lanes.</li>
+                <li>Spinning <strong>warning-triangle drones (!)</strong> patrol Level 2 along dashed lanes.</li>
                 <li>Touching a hazard triggers an alert flash and costs <strong>-25 pts</strong>.</li>
-                <li>Time your movement carefully between patrols to stay safe!</li>
+                <li>Move carefully between drone passes to stay safe.</li>
               </ul>
             </article>
 
@@ -431,13 +509,18 @@
                 <span>COMPLETING LEVEL 1 &amp; 2</span>
               </h3>
               <ul>
-                <li><strong>Level 1 (60s):</strong> Follow the tutorial guide to finish all 4 steps and unlock Level 2.</li>
+                <li><strong>Level 1 (60s):</strong> Follow the guide to finish all 4 steps and unlock Level 2.</li>
                 <li><strong>Level 2 (90s):</strong> Dodge hazards and finish 5 steps (adds <strong>Verify System Files</strong>) to win!</li>
               </ul>
             </article>
           </div>
 
-          <button id="instructionsBackBtn" class="menu-secondary-btn" type="button">
+          <button
+            id="instructionsBackBtn"
+            class="menu-secondary-btn"
+            type="button"
+            aria-label="Back to Main Menu"
+          >
             Back to Main Menu
           </button>
         </div>
@@ -459,10 +542,20 @@
             Are you sure you want to restart Level 1? Current level score, progress, and timer will reset.
           </p>
           <div class="menu-actions confirm-actions">
-            <button id="confirmRestartBtn" class="start-btn" type="button">
+            <button
+              id="confirmRestartBtn"
+              class="start-btn"
+              type="button"
+              aria-label="Confirm restarting current level"
+            >
               Confirm Restart
             </button>
-            <button id="cancelRestartBtn" class="menu-secondary-btn" type="button">
+            <button
+              id="cancelRestartBtn"
+              class="menu-secondary-btn"
+              type="button"
+              aria-label="Cancel restarting and return to game"
+            >
               Cancel
             </button>
           </div>
@@ -472,8 +565,8 @@
 
     <!-- Bottom footer status & hint -->
     <footer class="hud-footer">
-      <span id="systemStatus">STATUS: STANDBY</span>
-      <span id="footerHint">CLICK START GAME OR SELECT A LEVEL</span>
+      <span id="systemStatus" aria-live="polite">STATUS: STANDBY</span>
+      <span id="footerHint" aria-live="polite">CLICK START GAME OR SELECT A LEVEL</span>
     </footer>
   </div>
 

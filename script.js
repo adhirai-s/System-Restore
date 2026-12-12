@@ -45,6 +45,7 @@ const hudScore = document.getElementById("hudScore");
 const hudScoreDelta = document.getElementById("hudScoreDelta");
 const hudTimerPanel = document.getElementById("hudTimerPanel");
 const hudTimer = document.getElementById("hudTimer");
+const hudTimerState = document.getElementById("hudTimerState");
 const hudProgress = document.getElementById("hudProgress");
 const systemStatus = document.getElementById("systemStatus");
 const footerHint = document.getElementById("footerHint");
@@ -126,12 +127,56 @@ const hudRenderCache = {
   isPaused: null,
   isLowTime: null,
   isUrgentTime: null,
+  timerStateText: null,
   pauseDisabled: null,
   pauseText: null,
+  pauseAriaLabel: null,
   restartDisabled: null,
   menuDisabled: null,
   ledState: null
 };
+
+function focusElementSafely(el) {
+  if (!el || typeof el.focus !== "function" || el.disabled) return;
+  try {
+    el.focus({ preventScroll: true });
+  } catch (err) {
+    el.focus();
+  }
+}
+
+function getVisibleFocusableButtons(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll("button:not(:disabled)")).filter(
+    (btn) => !btn.closest(".hidden") && btn.offsetParent !== null
+  );
+}
+
+function handleArrowMenuNavigation(event, container) {
+  const key = event.key ? event.key.toLowerCase() : "";
+  if (!["arrowdown", "arrowright", "arrowup", "arrowleft", "home", "end"].includes(key)) {
+    return false;
+  }
+  const buttons = getVisibleFocusableButtons(container);
+  if (buttons.length === 0) return false;
+
+  event.preventDefault();
+  const activeIdx = buttons.indexOf(document.activeElement);
+  let targetIdx = 0;
+
+  if (key === "home") {
+    targetIdx = 0;
+  } else if (key === "end") {
+    targetIdx = buttons.length - 1;
+  } else if (key === "arrowdown" || key === "arrowright") {
+    targetIdx = activeIdx >= 0 ? (activeIdx + 1) % buttons.length : 0;
+  } else {
+    targetIdx = activeIdx >= 0 ? (activeIdx - 1 + buttons.length) % buttons.length : buttons.length - 1;
+  }
+
+  focusElementSafely(buttons[targetIdx]);
+  return true;
+}
 
 function invalidateCanvasRect() {
   cachedCanvasRect = null;
@@ -643,6 +688,15 @@ function syncAudioControls() {
   const sfxActive = !isSfxMuted && !isAllMuted;
 
   safeSetAttr(musicButton, "aria-pressed", String(!isMusicMuted));
+  safeSetAttr(
+    musicButton,
+    "aria-label",
+    isAllMuted
+      ? "Background music: Muted by Mute All. Click to adjust"
+      : isMusicMuted
+        ? "Background music: Off. Click to turn on"
+        : "Background music: On. Click to turn off"
+  );
   safeToggleClass(musicButton, "hud-btn--muted", !musicActive);
   safeSetText(musicStateBadge, isMusicMuted ? "OFF" : isAllMuted ? "MUTED" : "ON");
   if (musicStateBadge) {
@@ -652,6 +706,15 @@ function syncAudioControls() {
   }
 
   safeSetAttr(sfxButton, "aria-pressed", String(!isSfxMuted));
+  safeSetAttr(
+    sfxButton,
+    "aria-label",
+    isAllMuted
+      ? "Sound effects: Muted by Mute All. Click to adjust"
+      : isSfxMuted
+        ? "Sound effects: Off. Click to turn on"
+        : "Sound effects: On. Click to turn off"
+  );
   safeToggleClass(sfxButton, "hud-btn--muted", !sfxActive);
   safeSetText(sfxStateBadge, isSfxMuted ? "OFF" : isAllMuted ? "MUTED" : "ON");
   if (sfxStateBadge) {
@@ -661,6 +724,13 @@ function syncAudioControls() {
   }
 
   safeSetAttr(muteButton, "aria-pressed", String(isAllMuted));
+  safeSetAttr(
+    muteButton,
+    "aria-label",
+    isAllMuted
+      ? "Mute all audio: On. Click to unmute music and sound effects"
+      : "Mute all audio: Off. Click to mute music and sound effects"
+  );
   safeToggleClass(muteButton, "hud-btn--muted", false);
   safeToggleClass(muteButton, "audio-btn--mute-active", isAllMuted);
   safeSetText(muteStateBadge, isAllMuted ? "ON" : "OFF");
@@ -859,10 +929,25 @@ function syncHud() {
     safeToggleClass(hudTimerPanel, "hud-timer-panel--urgent", isUrgentTime);
   }
 
+  const nextTimerStateText = isPaused
+    ? "PAUSED"
+    : isUrgentTime
+      ? "URGENT"
+      : isLowTime
+        ? "LOW"
+        : "";
+  if (hudRenderCache.timerStateText !== nextTimerStateText) {
+    hudRenderCache.timerStateText = nextTimerStateText;
+    safeSetText(hudTimerState, nextTimerStateText);
+    safeToggleClass(hudTimerState, "hidden", !nextTimerStateText);
+  }
+
   const isConfirmOpen =
     restartConfirmOverlay && !restartConfirmOverlay.classList.contains("hidden");
   const nextPauseDisabled = !isActiveRun || Boolean(isConfirmOpen);
   const nextPauseText = gameState === "paused" ? "Resume" : "Pause";
+  const nextPauseAriaLabel =
+    gameState === "paused" ? "Resume paused game" : "Pause active game";
   if (pauseButton) {
     if (hudRenderCache.pauseDisabled !== nextPauseDisabled) {
       hudRenderCache.pauseDisabled = nextPauseDisabled;
@@ -871,6 +956,10 @@ function syncHud() {
     if (hudRenderCache.pauseText !== nextPauseText) {
       hudRenderCache.pauseText = nextPauseText;
       pauseButton.textContent = nextPauseText;
+    }
+    if (hudRenderCache.pauseAriaLabel !== nextPauseAriaLabel) {
+      hudRenderCache.pauseAriaLabel = nextPauseAriaLabel;
+      safeSetAttr(pauseButton, "aria-label", nextPauseAriaLabel);
     }
   }
 
@@ -1112,6 +1201,7 @@ function startLevel(levelNumber, keepScore = false) {
   refreshCursorHover();
   startMusicLoop();
   ensureRenderLoopActive();
+  focusElementSafely(canvas);
 }
 
 function resetRunStats() {
@@ -1136,10 +1226,14 @@ function syncStatsMenuDisplay() {
 
 function showResetConfirmation() {
   safeRemoveClass(resetConfirmBox, "hidden");
+  focusElementSafely(cancelResetBtn);
 }
 
-function hideResetConfirmation() {
+function hideResetConfirmation(restoreFocus = false) {
   safeAddClass(resetConfirmBox, "hidden");
+  if (restoreFocus) {
+    focusElementSafely(resetStatsButton);
+  }
 }
 
 function confirmResetStatistics() {
@@ -1147,7 +1241,7 @@ function confirmResetStatistics() {
   resetRunStats();
   saveStats();
   syncStatsMenuDisplay();
-  hideResetConfirmation();
+  hideResetConfirmation(true);
   safeSetText(footerHint, "STATISTICS RESET TO ZERO");
 }
 
@@ -1155,6 +1249,13 @@ function syncLevelSelectCards() {
   if (selectLevel2Btn) {
     selectLevel2Btn.disabled = !level2Unlocked;
     safeToggleClass(selectLevel2Btn, "level-card--locked", !level2Unlocked);
+    safeSetAttr(
+      selectLevel2Btn,
+      "aria-label",
+      level2Unlocked
+        ? "Level 2: Advanced System Recovery. Unlocked. 5 steps in 90 seconds with moving hazards."
+        : "Level 2: Advanced System Recovery. Locked. Complete Level 1 to unlock."
+    );
   }
 
   if (level2Unlocked) {
@@ -1170,14 +1271,17 @@ function syncLevelSelectCards() {
   }
 }
 
-function showMainMenuView() {
+function showMainMenuView(restoreFocusTo = null) {
   safeRemoveClass(mainMenuView, "hidden");
   safeRemoveAttr(mainMenuView, "aria-hidden");
   safeAddClass(instructionsView, "hidden");
   safeSetAttr(instructionsView, "aria-hidden", "true");
-  hideResetConfirmation();
+  hideResetConfirmation(false);
   syncStatsMenuDisplay();
   syncLevelSelectCards();
+  if (restoreFocusTo) {
+    focusElementSafely(restoreFocusTo);
+  }
 }
 
 function showInstructionsView() {
@@ -1185,6 +1289,7 @@ function showInstructionsView() {
   safeSetAttr(mainMenuView, "aria-hidden", "true");
   safeRemoveClass(instructionsView, "hidden");
   safeSetAttr(instructionsView, "aria-hidden", "false");
+  focusElementSafely(instructionsBackBtn);
 }
 
 function launchFromMenu(levelNumber) {
@@ -1284,6 +1389,7 @@ function openRestartConfirmation() {
   safeSetAttr(restartConfirmOverlay, "aria-hidden", "false");
   refreshCursorHover();
   syncHud();
+  focusElementSafely(cancelRestartBtn);
 }
 
 function cancelRestartConfirmation() {
@@ -1313,6 +1419,11 @@ function cancelRestartConfirmation() {
 
   syncHud();
   refreshCursorHover();
+  if (gameState === "playing") {
+    focusElementSafely(canvas);
+  } else {
+    focusElementSafely(restartButton);
+  }
 }
 
 function confirmRestartLevel() {
@@ -1361,6 +1472,7 @@ function returnToMainMenu() {
   syncHud();
   refreshCursorHover();
   render(0);
+  focusElementSafely(startButton);
 }
 
 function togglePause() {
@@ -2091,9 +2203,9 @@ function drawCanvasProgressHeader() {
   ctx.globalAlpha = 1;
 
   ctx.textAlign = "left";
-  ctx.fillStyle = isClockPaused ? "#fbbf24" : isClockLow ? "#fda4af" : "#7dd3fc";
+  ctx.fillStyle = isClockPaused ? "#fbbf24" : isClockLow ? "#fda4af" : "#bae6fd";
   ctx.font = "bold 9.5px Consolas, monospace";
-  ctx.fillText("TIME", 613, 33.5);
+  ctx.fillText(isClockPaused ? "PAUSE" : isClockLow ? "LOW!" : "TIME", 613, 33.5);
 
   ctx.textAlign = "right";
   ctx.fillStyle = isClockPaused ? "#fde68a" : isClockLow ? "#fff1f2" : "#e6f9ff";
@@ -2275,18 +2387,46 @@ function drawSystemStatusPanel() {
 
     const dotAlpha =
       item.pulseSpeed > 0
-        ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(animationTime * item.pulseSpeed))
+        ? 0.5 + 0.5 * (0.5 + 0.5 * Math.sin(animationTime * item.pulseSpeed))
         : 1;
-    ctx.fillStyle = item.color;
+    const iconCenterX = 48;
+    const iconCenterY = rowY + rowH / 2;
+    const isRowDone =
+      item.value === "RESTORED" || item.value === "COMPLETE" || item.value === "VERIFIED";
+    const isRowAlert = item.value === "DAMAGED" || item.value === "ALERT";
+
+    ctx.save();
     ctx.globalAlpha = dotAlpha;
-    ctx.beginPath();
-    ctx.arc(48, rowY + rowH / 2, 3.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.strokeStyle = item.color;
+    ctx.fillStyle = item.color;
+    ctx.lineWidth = 1.8;
+
+    if (isRowDone) {
+      // Checkmark icon (non-color indicator for healthy/complete)
+      ctx.beginPath();
+      ctx.moveTo(iconCenterX - 4.2, iconCenterY + 0.5);
+      ctx.lineTo(iconCenterX - 1.2, iconCenterY + 3.5);
+      ctx.lineTo(iconCenterX + 4.5, iconCenterY - 3.5);
+      ctx.stroke();
+    } else if (isRowAlert) {
+      // Warning triangle icon (non-color indicator for damaged/alert)
+      ctx.beginPath();
+      ctx.moveTo(iconCenterX, iconCenterY - 4.5);
+      ctx.lineTo(iconCenterX + 4.5, iconCenterY + 3.8);
+      ctx.lineTo(iconCenterX - 4.5, iconCenterY + 3.8);
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      // Active ring/core icon
+      ctx.beginPath();
+      ctx.arc(iconCenterX, iconCenterY, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#94b8db";
+    ctx.fillStyle = "#b8d4ee";
     ctx.font = "bold 10.5px Consolas, monospace";
     ctx.fillText(item.label, 58, rowY + rowH / 2 + 0.5);
 
@@ -3542,7 +3682,7 @@ function drawLevel1RecoveryButtons() {
   ctx.fillText(`${currentStepIndex}/${totalSteps} DONE`, 922, 87);
 
   ctx.textAlign = "left";
-  ctx.fillStyle = "#88a9c9";
+  ctx.fillStyle = "#b8d4ee";
   ctx.font = "10.5px Consolas, monospace";
   ctx.fillText("Click steps in order (next is highlighted):", 682, 103);
 
@@ -3577,7 +3717,7 @@ function drawLevel1RecoveryButtons() {
     let fillColor = "rgba(0, 212, 255, 0.06)";
     let borderColor = "rgba(0, 212, 255, 0.34)";
     let glowColor = null;
-    let textColor = "#cbd5e1";
+    let textColor = "#e2e8f0";
 
     if (isCompleted) {
       fillColor = isJustCorrect ? "rgba(34, 197, 94, 0.28)" : "rgba(34, 197, 94, 0.17)";
@@ -3944,22 +4084,41 @@ function drawLevel2CyberArena() {
 
     drawRoundedPanel(bx, by, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
 
-    // Checkpoint beacon badge on left corner of pad
+    // Checkpoint beacon badge on left corner of pad (shape + color for accessibility)
     ctx.save();
-    const dotX = bx + 14;
+    const dotX = bx + 15;
     const dotY = by + 18;
-    ctx.fillStyle = isCompleted
-      ? "#22c55e"
+    const beaconColor = isCompleted
+      ? "#4ade80"
       : isWrong
-        ? "#ff4d6d"
+        ? "#ff6b85"
         : isHovered
           ? "#67e8f9"
-          : "#00d4ff";
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
-    ctx.fill();
+          : "#38bdf8";
+
+    if (isCompleted) {
+      ctx.strokeStyle = beaconColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dotX - 4, dotY + 0.5);
+      ctx.lineTo(dotX - 1, dotY + 3.5);
+      ctx.lineTo(dotX + 4.5, dotY - 3.5);
+      ctx.stroke();
+    } else if (isWrong) {
+      ctx.strokeStyle = beaconColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(dotX - 3.5, dotY - 3.5);
+      ctx.lineTo(dotX + 3.5, dotY + 3.5);
+      ctx.moveTo(dotX + 3.5, dotY - 3.5);
+      ctx.lineTo(dotX - 3.5, dotY + 3.5);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = beaconColor;
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
     if (isHovered) {
@@ -3979,13 +4138,13 @@ function drawLevel2CyberArena() {
       ctx.fillText(`VERIFIED! +${config.pointsCorrect} PTS`, bx + btn.w / 2, by + 35);
     } else if (isCompleted) {
       const stepNum = config.steps.indexOf(btn.label) + 1;
-      ctx.fillStyle = "#22c55e";
+      ctx.fillStyle = "#4ade80";
       ctx.fillText(`CHECKPOINT ${stepNum} DONE`, bx + btn.w / 2, by + 35);
     } else if (isWrong) {
       ctx.fillStyle = "#fda4af";
       ctx.fillText(`WRONG ORDER (-${config.pointsWrong} PTS)`, bx + btn.w / 2, by + 35);
     } else {
-      ctx.fillStyle = isHovered ? "#67e8f9" : "#88a9c9";
+      ctx.fillStyle = isHovered ? "#67e8f9" : "#b8d4ee";
       ctx.fillText(
         isHovered ? "PRESS SPACE OR CLICK >" : "CHECKPOINT READY",
         bx + btn.w / 2,
@@ -4839,82 +4998,82 @@ function initEventListeners() {
   if (hasInitializedListeners) return;
   hasInitializedListeners = true;
 
-  bindClick(startButton, () => {
-    startButton.blur();
+  bindClick(startButton, (event) => {
+    if (event && event.detail > 0) startButton.blur();
     playButtonClickSound();
     startGame();
   });
-  bindClick(instructionsButton, () => {
-    instructionsButton.blur();
+  bindClick(instructionsButton, (event) => {
+    if (event && event.detail > 0) instructionsButton.blur();
     playButtonClickSound();
     showInstructionsView();
   });
-  bindClick(instructionsBackBtn, () => {
-    instructionsBackBtn.blur();
+  bindClick(instructionsBackBtn, (event) => {
+    if (event && event.detail > 0) instructionsBackBtn.blur();
     playButtonClickSound();
-    showMainMenuView();
+    showMainMenuView(instructionsButton);
   });
-  bindClick(selectLevel1Btn, () => {
-    selectLevel1Btn.blur();
+  bindClick(selectLevel1Btn, (event) => {
+    if (event && event.detail > 0) selectLevel1Btn.blur();
     playButtonClickSound();
     launchFromMenu(1);
   });
-  bindClick(selectLevel2Btn, () => {
-    selectLevel2Btn.blur();
+  bindClick(selectLevel2Btn, (event) => {
+    if (event && event.detail > 0) selectLevel2Btn.blur();
     playButtonClickSound();
     launchFromMenu(2);
   });
-  bindClick(muteButton, () => {
-    muteButton.blur();
+  bindClick(muteButton, (event) => {
+    if (event && event.detail > 0) muteButton.blur();
     toggleMute();
   });
-  bindClick(musicButton, () => {
-    musicButton.blur();
+  bindClick(musicButton, (event) => {
+    if (event && event.detail > 0) musicButton.blur();
     toggleMusic();
   });
-  bindClick(sfxButton, () => {
-    sfxButton.blur();
+  bindClick(sfxButton, (event) => {
+    if (event && event.detail > 0) sfxButton.blur();
     toggleSfx();
   });
-  bindClick(pauseButton, () => {
-    pauseButton.blur();
+  bindClick(pauseButton, (event) => {
+    if (event && event.detail > 0) pauseButton.blur();
     playButtonClickSound();
     togglePause();
   });
-  bindClick(restartButton, () => {
-    restartButton.blur();
+  bindClick(restartButton, (event) => {
+    if (event && event.detail > 0) restartButton.blur();
     playButtonClickSound();
     openRestartConfirmation();
   });
-  bindClick(confirmRestartBtn, () => {
-    confirmRestartBtn.blur();
+  bindClick(confirmRestartBtn, (event) => {
+    if (event && event.detail > 0) confirmRestartBtn.blur();
     playButtonClickSound();
     confirmRestartLevel();
   });
-  bindClick(cancelRestartBtn, () => {
-    cancelRestartBtn.blur();
+  bindClick(cancelRestartBtn, (event) => {
+    if (event && event.detail > 0) cancelRestartBtn.blur();
     playButtonClickSound();
     cancelRestartConfirmation();
   });
-  bindClick(mainMenuButton, () => {
-    mainMenuButton.blur();
+  bindClick(mainMenuButton, (event) => {
+    if (event && event.detail > 0) mainMenuButton.blur();
     returnToMainMenu();
     playButtonClickSound();
   });
-  bindClick(resetStatsButton, () => {
-    resetStatsButton.blur();
+  bindClick(resetStatsButton, (event) => {
+    if (event && event.detail > 0) resetStatsButton.blur();
     playButtonClickSound();
     showResetConfirmation();
   });
-  bindClick(confirmResetBtn, () => {
-    confirmResetBtn.blur();
+  bindClick(confirmResetBtn, (event) => {
+    if (event && event.detail > 0) confirmResetBtn.blur();
     playButtonClickSound();
     confirmResetStatistics();
   });
-  bindClick(cancelResetBtn, () => {
-    cancelResetBtn.blur();
+  bindClick(cancelResetBtn, (event) => {
+    if (event && event.detail > 0) cancelResetBtn.blur();
     playButtonClickSound();
-    hideResetConfirmation();
+    hideResetConfirmation(true);
   });
 
   if (canvas) {
@@ -5018,14 +5177,44 @@ function initEventListeners() {
         event.preventDefault();
         playButtonClickSound();
         cancelRestartConfirmation();
+        return;
       }
+      handleArrowMenuNavigation(event, restartConfirmOverlay);
       return;
     }
+
+    // Accessible keyboard navigation across visible menu/instructions/dialog buttons
+    if (gameState === "start" && startScreen && !startScreen.classList.contains("hidden")) {
+      if (resetConfirmBox && !resetConfirmBox.classList.contains("hidden")) {
+        if (key === "escape") {
+          event.preventDefault();
+          playButtonClickSound();
+          hideResetConfirmation(true);
+          return;
+        }
+        if (handleArrowMenuNavigation(event, resetConfirmBox)) return;
+      } else if (instructionsView && !instructionsView.classList.contains("hidden")) {
+        if (key === "escape") {
+          event.preventDefault();
+          playButtonClickSound();
+          showMainMenuView(instructionsButton);
+          return;
+        }
+        if (handleArrowMenuNavigation(event, instructionsView)) return;
+      } else if (mainMenuView && !mainMenuView.classList.contains("hidden")) {
+        if (handleArrowMenuNavigation(event, mainMenuView)) return;
+      }
+    }
+
+    const isHtmlButtonFocused =
+      typeof HTMLButtonElement !== "undefined" &&
+      event.target instanceof HTMLButtonElement;
 
     keysPressed[key] = true;
 
     if (
       gameState === "playing" &&
+      !isHtmlButtonFocused &&
       ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
     ) {
       event.preventDefault();
@@ -5035,6 +5224,7 @@ function initEventListeners() {
 
     if (
       gameState === "playing" &&
+      !isHtmlButtonFocused &&
       (key === " " || key === "enter" || key === "e")
     ) {
       interactAtPlayerPosition();
