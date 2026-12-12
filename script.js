@@ -30,6 +30,10 @@ const cancelRestartBtn = document.getElementById("cancelRestartBtn");
 
 const muteButton = document.getElementById("muteButton");
 const musicButton = document.getElementById("musicButton");
+const sfxButton = document.getElementById("sfxButton");
+const musicStateBadge = document.getElementById("musicStateBadge");
+const sfxStateBadge = document.getElementById("sfxStateBadge");
+const muteStateBadge = document.getElementById("muteStateBadge");
 const pauseButton = document.getElementById("pauseButton");
 const restartButton = document.getElementById("restartButton");
 const mainMenuButton = document.getElementById("mainMenuButton");
@@ -263,14 +267,44 @@ let arenaFlashTimer = 0;
 const CYBER_BASS_NOTES = [110, 110, 130.81, 146.83, 110, 110, 164.81, 146.83];
 const CYBER_ARP_NOTES = [440, 523.25, 659.25, 523.25, 440, 587.33, 659.25, 783.99];
 
+const AUDIO_STORAGE_KEY = "systemRestoreAudio_v1";
+
+function loadAudioPreferences() {
+  try {
+    const raw = window.localStorage.getItem(AUDIO_STORAGE_KEY);
+    if (!raw) return { isAllMuted: false, isMusicMuted: false, isSfxMuted: false };
+    const parsed = JSON.parse(raw);
+    return {
+      isAllMuted: Boolean(parsed && parsed.isAllMuted),
+      isMusicMuted: Boolean(parsed && parsed.isMusicMuted),
+      isSfxMuted: Boolean(parsed && parsed.isSfxMuted)
+    };
+  } catch {
+    return { isAllMuted: false, isMusicMuted: false, isSfxMuted: false };
+  }
+}
+
+function saveAudioPreferences() {
+  try {
+    window.localStorage.setItem(
+      AUDIO_STORAGE_KEY,
+      JSON.stringify({ isAllMuted, isMusicMuted, isSfxMuted })
+    );
+  } catch {
+    // Ignore storage errors (e.g. private browsing)
+  }
+}
+
+const savedAudioPrefs = loadAudioPreferences();
 let audioCtx = null;
 let masterGainNode = null;
 let sfxGainNode = null;
 let musicGainNode = null;
 let musicFilterNode = null;
 let hasGameStarted = false;
-let isAllMuted = false;
-let isMusicMuted = false;
+let isAllMuted = savedAudioPrefs.isAllMuted;
+let isMusicMuted = savedAudioPrefs.isMusicMuted;
+let isSfxMuted = savedAudioPrefs.isSfxMuted;
 let musicIntervalId = null;
 let musicStepIndex = 0;
 let activeAudioOscillators = [];
@@ -294,7 +328,7 @@ function initAudio() {
       masterGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.85, audioCtx.currentTime);
 
       sfxGainNode = audioCtx.createGain();
-      sfxGainNode.gain.setValueAtTime(isAllMuted ? 0 : 0.24, audioCtx.currentTime);
+      sfxGainNode.gain.setValueAtTime(isAllMuted || isSfxMuted ? 0 : 0.24, audioCtx.currentTime);
 
       // Soft low-pass filter keeps background cyber-tech music gentle and warm
       musicFilterNode = audioCtx.createBiquadFilter();
@@ -363,6 +397,7 @@ function playTone(
   isSfx = true
 ) {
   if (isAllMuted || !audioCtx || !targetNode) return;
+  if (isSfx && isSfxMuted) return;
   if (!isSfx && (!hasGameStarted || isMusicMuted || gameState !== "playing")) return;
 
   try {
@@ -394,7 +429,7 @@ function playTone(
 }
 
 function canTriggerSfx(cooldownMs = 70, requireGameStarted = true) {
-  if (isAllMuted) return false;
+  if (isAllMuted || isSfxMuted) return false;
   if (requireGameStarted && !hasGameStarted) return false;
   const nowMs = performance.now();
   if (nowMs - lastSfxTimeMs < cooldownMs) return false;
@@ -404,7 +439,7 @@ function canTriggerSfx(cooldownMs = 70, requireGameStarted = true) {
 }
 
 function playButtonClickSound() {
-  if (isAllMuted) return;
+  if (isAllMuted || isSfxMuted) return;
   initAudio();
   if (!canTriggerSfx(35, false)) return;
   playTone(760, 0.055, "sine", 0.16, 0, sfxGainNode, true);
@@ -486,18 +521,35 @@ function stopMusicLoop() {
 }
 
 function syncAudioControls() {
-  muteButton.textContent = isAllMuted ? "Unmute" : "Mute";
-  muteButton.setAttribute("aria-pressed", String(isAllMuted));
-  muteButton.classList.toggle("hud-btn--muted", isAllMuted);
-
   const musicActive = !isMusicMuted && !isAllMuted;
-  musicButton.textContent = isMusicMuted ? "Music: Off" : "Music: On";
-  musicButton.setAttribute("aria-pressed", String(musicActive));
+  const sfxActive = !isSfxMuted && !isAllMuted;
+
+  musicButton.setAttribute("aria-pressed", String(!isMusicMuted));
   musicButton.classList.toggle("hud-btn--muted", !musicActive);
+  musicStateBadge.textContent = isMusicMuted ? "OFF" : isAllMuted ? "MUTED" : "ON";
+  musicStateBadge.className = `audio-badge ${
+    musicActive ? "audio-badge--on" : "audio-badge--off"
+  }`;
+
+  sfxButton.setAttribute("aria-pressed", String(!isSfxMuted));
+  sfxButton.classList.toggle("hud-btn--muted", !sfxActive);
+  sfxStateBadge.textContent = isSfxMuted ? "OFF" : isAllMuted ? "MUTED" : "ON";
+  sfxStateBadge.className = `audio-badge ${
+    sfxActive ? "audio-badge--on" : "audio-badge--off"
+  }`;
+
+  muteButton.setAttribute("aria-pressed", String(isAllMuted));
+  muteButton.classList.toggle("hud-btn--muted", false);
+  muteButton.classList.toggle("audio-btn--mute-active", isAllMuted);
+  muteStateBadge.textContent = isAllMuted ? "ON" : "OFF";
+  muteStateBadge.className = `audio-badge ${
+    isAllMuted ? "audio-badge--muted-alert" : "audio-badge--off"
+  }`;
 }
 
 function toggleMute() {
   isAllMuted = !isAllMuted;
+  saveAudioPreferences();
 
   if (isAllMuted) {
     stopMusicLoop();
@@ -516,7 +568,7 @@ function toggleMute() {
     if (audioCtx) {
       const now = audioCtx.currentTime;
       if (masterGainNode) masterGainNode.gain.setValueAtTime(0.85, now);
-      if (sfxGainNode) sfxGainNode.gain.setValueAtTime(0.24, now);
+      if (sfxGainNode) sfxGainNode.gain.setValueAtTime(isSfxMuted ? 0 : 0.24, now);
       if (hasGameStarted && gameState === "playing" && !isMusicMuted) {
         startMusicLoop();
       }
@@ -529,6 +581,7 @@ function toggleMute() {
 
 function toggleMusic() {
   isMusicMuted = !isMusicMuted;
+  saveAudioPreferences();
 
   if (!isAllMuted) {
     initAudio();
@@ -542,6 +595,26 @@ function toggleMusic() {
     } else if (hasGameStarted && gameState === "playing") {
       startMusicLoop();
     }
+  }
+
+  syncAudioControls();
+}
+
+function toggleSfx() {
+  isSfxMuted = !isSfxMuted;
+  saveAudioPreferences();
+
+  if (isSfxMuted || isAllMuted) {
+    stopActiveSfx();
+    if (audioCtx && sfxGainNode) {
+      sfxGainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+    }
+  } else {
+    initAudio();
+    if (audioCtx && sfxGainNode) {
+      sfxGainNode.gain.setValueAtTime(0.24, audioCtx.currentTime);
+    }
+    playButtonClickSound();
   }
 
   syncAudioControls();
@@ -4157,6 +4230,10 @@ muteButton.addEventListener("click", () => {
 musicButton.addEventListener("click", () => {
   musicButton.blur();
   toggleMusic();
+});
+sfxButton.addEventListener("click", () => {
+  sfxButton.blur();
+  toggleSfx();
 });
 pauseButton.addEventListener("click", () => {
   pauseButton.blur();

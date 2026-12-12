@@ -373,6 +373,65 @@ body {
   box-shadow: none;
 }
 
+.audio-controls-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 2px 5px;
+  border-radius: 7px;
+  background: rgba(3, 10, 26, 0.88);
+  border: 1px solid rgba(0, 212, 255, 0.36);
+  box-shadow: inset 0 0 10px rgba(0, 212, 255, 0.08);
+}
+
+.audio-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 0.69rem;
+}
+
+.audio-btn:hover:not(:disabled) .audio-btn__label,
+.audio-btn:focus-visible:not(:disabled) .audio-btn__label {
+  color: #030917;
+}
+
+.audio-badge {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+}
+
+.audio-badge--on {
+  color: #03150b;
+  background: #4ade80;
+  box-shadow: 0 0 6px rgba(74, 222, 128, 0.55);
+}
+
+.audio-badge--off {
+  color: #cbd5e1;
+  background: rgba(100, 116, 139, 0.35);
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+
+.audio-badge--muted-alert {
+  color: #fff1f2;
+  background: #ff4d6d;
+  box-shadow: 0 0 8px rgba(255, 77, 109, 0.6);
+}
+
+.audio-btn--mute-active {
+  color: #fda4af;
+  border-color: rgba(255, 77, 109, 0.72);
+  background: rgba(255, 77, 109, 0.14);
+  box-shadow: 0 0 12px rgba(255, 77, 109, 0.28);
+}
+
 .hud-btn:disabled {
   opacity: 0.38;
   cursor: not-allowed;

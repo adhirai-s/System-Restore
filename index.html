@@ -28,12 +28,20 @@
       </div>
 
       <div class="hud-controls">
-        <button id="muteButton" class="hud-btn" type="button" aria-pressed="false" title="Mute or unmute all audio">
-          Mute
-        </button>
-        <button id="musicButton" class="hud-btn" type="button" aria-pressed="true" title="Toggle background music">
-          Music: On
-        </button>
+        <div class="audio-controls-group" role="group" aria-label="Sound Controls">
+          <button id="musicButton" class="hud-btn audio-btn" type="button" aria-pressed="true" title="Toggle background music">
+            <span class="audio-btn__label">Music</span>
+            <span id="musicStateBadge" class="audio-badge audio-badge--on">ON</span>
+          </button>
+          <button id="sfxButton" class="hud-btn audio-btn" type="button" aria-pressed="true" title="Toggle sound effects">
+            <span class="audio-btn__label">SFX</span>
+            <span id="sfxStateBadge" class="audio-badge audio-badge--on">ON</span>
+          </button>
+          <button id="muteButton" class="hud-btn audio-btn audio-btn--mute" type="button" aria-pressed="false" title="Mute or unmute all music and sound effects">
+            <span class="audio-btn__label">Mute</span>
+            <span id="muteStateBadge" class="audio-badge audio-badge--off">OFF</span>
+          </button>
+        </div>
         <button id="pauseButton" class="hud-btn" type="button" disabled>
           Pause
         </button>
