@@ -23,7 +23,7 @@
 - [9. Installation and Running](#9-installation-and-running)
 - [10. Project Structure](#10-project-structure)
 - [11. Project Architecture](#11-project-architecture)
-- [12. Future Improvements](#12-future-improvements)
+- [12. Future Enhancements](#12-future-enhancements)
 
 ---
 
@@ -245,10 +245,15 @@ System Restore/
 
 ---
 
-## 12. Future Improvements
+## 12. Future Enhancements
 
-- **Additional Recovery Stages:** Add Level 3+ scenarios with multi-server clusters, locked firewall gates, and randomized arena layouts.
-- **Difficulty Modes:** Add Easy, Normal, and Hard presets adjusting countdown timers, hazard patrol speeds, and score multipliers.
-- **Volume Sliders & Sound Themes:** Expand the audio controls with granular Music/SFX volume sliders and selectable synth soundtracks.
-- **On-Screen Touch Controls:** Provide an optional virtual directional pad for mobile and tablet players during Level 2 hazard dodging.
-- **Speed-Run Bonuses & Badges:** Award remaining-time bonus points and unlockable diagnostic badges for fast, zero-error runs.
+> **Note:** The items listed below are **planned future ideas** for expanding **SYSTEM RESTORE**. None of these enhancements are implemented in the current release yet.
+
+- **1. Additional Recovery Levels:** Planned **Level 3+** stages that build upon Level 1 and Level 2 with longer recovery sequences, tighter countdown timers, and escalating hazard patterns.
+- **2. More System Recovery Challenges:** Potential additions such as **Easy / Normal / Hard** difficulty presets, temporary firewall gates that unlock only after specific tasks, and branching repair dependencies.
+- **3. New Computer Environments:** Visual themes beyond the single workstation—for example, server-room mainframes, cloud database clusters, and kernel-level diagnostic rooms.
+- **4. Improved Visual Effects:** Expanded Canvas particle bursts, enhanced damage/repair glitch transitions on the monitor, and richer ambient circuit lighting effects.
+- **5. Additional Sound Effects:** More granular audio cues for individual recovery tools, countdown tension alerts, selectable background synth tracks, and dedicated Music/SFX volume sliders.
+- **6. More Interactive Gameplay Elements:** Optional power-ups such as temporary firewall shields, slow-time pickups, bonus diagnostic packets, and multi-stage mini-tasks.
+- **7. Improved Mobile Support:** An optional on-screen touch D-pad or drag-to-move joystick and gesture controls tailored for phones and tablets during hazard dodging.
+- **8. Additional Player Statistics:** Expanded lifetime tracking such as fastest clear times per level, zero-error win streaks, hazard-dodge counts, and unlockable diagnostic badges.
