@@ -47,8 +47,8 @@ body {
 
 .game-container {
   /* Scales the 16:9 canvas cleanly for laptop, desktop, and small screens without horizontal overflow */
-  width: min(1140px, 100%, max(280px, calc((100vh - 196px) * 16 / 9)));
-  width: min(1140px, 100%, max(280px, calc((100dvh - 196px) * 16 / 9)));
+  width: min(1140px, 100%, max(280px, calc((100vh - 212px) * 16 / 9)));
+  width: min(1140px, 100%, max(280px, calc((100dvh - 212px) * 16 / 9)));
   min-width: 0;
   max-width: 100%;
   background-color: var(--bg-panel);
@@ -1990,7 +1990,8 @@ kbd {
   .menu-showcase,
   .level-grid,
   .instructions-grid,
-  .controls-grid {
+  .controls-grid,
+  .boot-steps {
     grid-template-columns: 1fr;
   }
 
