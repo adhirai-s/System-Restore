@@ -133,29 +133,30 @@ Open the project folder and serve `index.html` using any static local server (re
 
 ---
 
-## 9. Screenshots (Placeholders)
+## 9. Game Screenshots
 
-> **Note:** Replace the placeholder image files below with real browser captures saved inside the `screenshots/` folder.
+> **Status:** The `screenshots/` folder currently contains no image files yet (only `.gitkeep`). To avoid broken image links, active `![...](screenshots/...)` tags are omitted until real browser captures are saved into `screenshots/`.
 
-### Main Menu
-*Cyber-tech main menu with High Score & Statistics strip, Start Game, Instructions, and Level Selection.*
+| Screen | What It Shows | Target Folder & Status |
+| :--- | :--- | :--- |
+| **Main Menu** | Cyber-tech `SYSTEM RESTORE` header, **Game Objective**, central **Computer Monitor** SVG, **Keyboard Controls**, **START GAME**, **INSTRUCTIONS**, High Score strip, and **Level Selection** | `screenshots/` *(awaiting capture)* |
+| **Level 1 Gameplay** | **System Recovery** tutorial workstation with the larger central monitor, live **System Status** panel, 4-step guide (`Scan → Errors → Restore → Restart`), and highlighted next choice | `screenshots/` *(awaiting capture)* |
+| **Level 2 Gameplay** | **Advanced System Recovery** cyber arena with 5 surrounding checkpoints, moving **red/orange/yellow** hazards, live task card, and step progress pips (`S1`–`S5`) | `screenshots/` *(awaiting capture)* |
+| **Final Victory Screen** | **`SYSTEM RESTORED!`** celebration modal with glowing particles, congratulatory message, **FINAL SCORE**, full run statistics, **Play Again**, and **Main Menu** | `screenshots/` *(awaiting capture)* |
 
-![Main Menu](screenshots/main-menu.png)
+### Adding Real Screenshots
 
-### Level 1 Gameplay
-*Guided repair tutorial featuring the central workstation monitor, System Status Panel, and four recovery steps.*
+Once you save your PNG/JPG captures into the `screenshots/` folder, replace the **Target Folder & Status** cells (or add a neat 2×2 gallery below) using relative paths matching your actual filenames, for example:
 
-![Level 1 Gameplay](screenshots/level-1.png)
+```markdown
+| Main Menu | Level 1 Gameplay |
+| :---: | :---: |
+| ![Main Menu](screenshots/<your-main-menu-file>.png) | ![Level 1 Gameplay](screenshots/<your-level-1-file>.png) |
 
-### Level 2 Gameplay
-*Advanced cyber challenge arena with five surrounding recovery checkpoints, moving blue energy patterns, and red cyber hazards.*
-
-![Level 2 Gameplay](screenshots/level-2.png)
-
-### Victory Screen
-*Level completion and final statistics summary displaying score, high score, steps completed, and level time taken.*
-
-![Victory Screen](screenshots/victory.png)
+| Level 2 Gameplay | Final Victory Screen |
+| :---: | :---: |
+| ![Level 2 Gameplay](screenshots/<your-level-2-file>.png) | ![Victory Screen](screenshots/<your-victory-file>.png) |
+```
 
 ---
 
@@ -166,7 +167,7 @@ System Restore/
 ├── index.html     # Main HTML layout, HUD, Main Menu, Instructions, Confirm Modal, and Canvas
 ├── style.css      # Dark navy & cyan cyber-tech styling, animations, and responsive breakpoints
 ├── script.js      # Game loop, Level 1 & 2 logic, Canvas visuals, Web Audio, and localStorage stats
-├── screenshots/   # Folder for browser captures (main-menu.png, level-1.png, level-2.png, victory.png)
+├── screenshots/   # Folder for project gameplay screenshots
 ├── .vscode/       # Workspace settings and Live Server extension recommendation
 └── README.md      # Project documentation
 ```
