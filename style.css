@@ -143,6 +143,81 @@ body {
   box-shadow: 0 0 10px rgba(255, 77, 109, 0.3);
 }
 
+.hud-score-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, rgba(0, 212, 255, 0.14) 0%, rgba(4, 14, 34, 0.92) 100%);
+  border-color: rgba(0, 212, 255, 0.52);
+  box-shadow: 0 0 12px rgba(0, 212, 255, 0.16);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hud-score__value {
+  color: #ffffff;
+  text-shadow: 0 0 8px rgba(0, 212, 255, 0.45);
+}
+
+.hud-score__delta {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  animation: scoreDeltaPop 0.25s ease-out;
+}
+
+.hud-score__delta.hidden {
+  display: none;
+}
+
+.hud-score__delta--gain {
+  color: #03150b;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74, 222, 128, 0.65);
+}
+
+.hud-score__delta--loss {
+  color: #fff1f2;
+  background: #ff4d6d;
+  box-shadow: 0 0 8px rgba(255, 77, 109, 0.65);
+}
+
+.hud-score-panel--gain {
+  border-color: #4ade80;
+  box-shadow: 0 0 16px rgba(74, 222, 128, 0.55);
+  animation: hudScorePulse 0.45s ease-out;
+}
+
+.hud-score-panel--loss {
+  border-color: #ff4d6d;
+  box-shadow: 0 0 16px rgba(255, 77, 109, 0.55);
+  animation: hudScorePulse 0.35s ease-out;
+}
+
+@keyframes hudScorePulse {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes scoreDeltaPop {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .hud-controls {
   display: flex;
   align-items: center;

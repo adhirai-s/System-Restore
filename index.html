@@ -15,7 +15,10 @@
           <span id="statusLed" class="status-led" aria-hidden="true"></span>
           <span id="hudLevel" class="hud-pill hud-pill--accent">LEVEL: --</span>
         </div>
-        <span id="hudScore" class="hud-pill">SCORE: 0</span>
+        <div id="hudScorePanel" class="hud-pill hud-score-panel">
+          <span id="hudScore" class="hud-score__value">SCORE: 0</span>
+          <span id="hudScoreDelta" class="hud-score__delta hidden" aria-live="polite"></span>
+        </div>
         <span id="hudTimer" class="hud-pill hud-pill--accent">TIME: --</span>
         <span id="hudProgress" class="hud-pill">PROGRESS: 0/0</span>
       </div>

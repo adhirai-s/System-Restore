@@ -31,7 +31,9 @@ const mainMenuButton = document.getElementById("mainMenuButton");
 
 const statusLed = document.getElementById("statusLed");
 const hudLevel = document.getElementById("hudLevel");
+const hudScorePanel = document.getElementById("hudScorePanel");
 const hudScore = document.getElementById("hudScore");
+const hudScoreDelta = document.getElementById("hudScoreDelta");
 const hudTimer = document.getElementById("hudTimer");
 const hudProgress = document.getElementById("hudProgress");
 const systemStatus = document.getElementById("systemStatus");
@@ -196,6 +198,9 @@ let animationTime = 0;
 let lastFrameTime = null;
 
 let score = 0;
+let displayScore = 0;
+let lastScoreDelta = 0;
+let scoreDeltaTimer = 0;
 let timeLeft = 60;
 let currentStepIndex = 0;
 let displayedSteps = [];
@@ -569,6 +574,11 @@ function syncHud() {
     ? "PROGRESS: 0/0"
     : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
 
+  if (scoreDeltaTimer <= 0 || isStart) {
+    hudScoreDelta.classList.add("hidden");
+    hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
+  }
+
   hudTimer.classList.toggle(
     "hud-pill--warning",
     isActiveRun && displaySeconds <= 15
@@ -673,6 +683,21 @@ function spawnPopup(x, y, text, color) {
   floatingPopups.push({ x, y, text, color, alpha: 1.0, vy: -34 });
 }
 
+function triggerScoreChange(delta) {
+  if (!delta) return;
+  lastScoreDelta = delta;
+  scoreDeltaTimer = 1.35;
+
+  const isGain = delta > 0;
+  hudScoreDelta.textContent = isGain ? `+${delta}` : `${delta}`;
+  hudScoreDelta.classList.remove("hidden", "hud-score__delta--gain", "hud-score__delta--loss");
+  hudScoreDelta.classList.add(isGain ? "hud-score__delta--gain" : "hud-score__delta--loss");
+
+  hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
+  void hudScorePanel.offsetWidth;
+  hudScorePanel.classList.add(isGain ? "hud-score-panel--gain" : "hud-score-panel--loss");
+}
+
 function startLevel(levelNumber, keepScore = false) {
   if (levelNumber === 2 && !level2Unlocked) {
     return;
@@ -685,6 +710,9 @@ function startLevel(levelNumber, keepScore = false) {
   if (!keepScore) {
     score = 0;
   }
+  displayScore = score;
+  lastScoreDelta = 0;
+  scoreDeltaTimer = 0;
 
   timeLeft = config.timeLimit;
   currentStepIndex = 0;
@@ -985,6 +1013,7 @@ function handleStepSelection(selectedLabel, clickedBtn) {
 
   if (selectedLabel === expectedLabel) {
     score += config.pointsCorrect;
+    triggerScoreChange(config.pointsCorrect);
     currentStepIndex += 1;
     runStats.stepsCompleted += 1;
     runStats.correctSelections += 1;
@@ -1018,6 +1047,9 @@ function handleStepSelection(selectedLabel, clickedBtn) {
       currentLevel === 1 && nextStepLabel
         ? `${encouragement} (+${config.pointsCorrect} pts) Next: "${nextStepLabel}"`
         : `${encouragement} (+${config.pointsCorrect} pts)`;
+    displayScore = score;
+    lastScoreDelta = 0;
+    scoreDeltaTimer = 0;
     feedbackType = "success";
 
     if (currentStepIndex === config.steps.length) {
@@ -1043,7 +1075,9 @@ function handleStepSelection(selectedLabel, clickedBtn) {
     spawnClickRipple(btnCenterX, btnCenterY, "#ff4d6d");
 
     if (config.pointsWrong > 0) {
+      const prevScore = score;
       score = Math.max(0, score - config.pointsWrong);
+      triggerScoreChange(score - prevScore || -config.pointsWrong);
       spawnPopup(btnCenterX, clickedBtn.y + 8, `-${config.pointsWrong} PTS`, "#ff4d6d");
       feedbackMessage = `Incorrect! "${selectedLabel}" is out of order — activate "${expectedLabel}" next (-${config.pointsWrong} pts).`;
     } else {
@@ -1062,7 +1096,9 @@ function handleStepSelection(selectedLabel, clickedBtn) {
 
 function handleHazardHit() {
   const penalty = LEVEL_CONFIGS[2].hazardPenalty;
+  const prevScore = score;
   score = Math.max(0, score - penalty);
+  triggerScoreChange(score - prevScore || -penalty);
   hazardInvulnTimer = 1.0;
   hazardWarningTimer = 1.3;
   arenaFlashTimer = 0.45;
@@ -1318,6 +1354,12 @@ function drawRoundedPanel(x, y, w, h, radius, fillColor, borderColor, glowColor)
 function drawCanvasProgressHeader() {
   const config = LEVEL_CONFIGS[currentLevel];
   const totalSteps = config.steps.length;
+  const scorePulse =
+    scoreDeltaTimer > 0
+      ? Math.sin(Math.min(1, scoreDeltaTimer / 1.35) * Math.PI)
+      : 0;
+  const isScoreGain = lastScoreDelta > 0;
+  const isScoreLoss = lastScoreDelta < 0;
 
   drawRoundedPanel(
     24,
@@ -1325,8 +1367,8 @@ function drawCanvasProgressHeader() {
     912,
     42,
     8,
-    "rgba(8, 18, 38, 0.9)",
-    "rgba(0, 212, 255, 0.48)",
+    "rgba(8, 18, 38, 0.92)",
+    "rgba(0, 212, 255, 0.5)",
     "rgba(0, 212, 255, 0.24)"
   );
 
@@ -1334,28 +1376,101 @@ function drawCanvasProgressHeader() {
   ctx.textBaseline = "middle";
 
   // Level Title
+  ctx.textAlign = "left";
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 14px Consolas, monospace";
-  ctx.fillText(config.title, 40, 33);
+  ctx.font = "bold 12.5px Consolas, monospace";
+  ctx.fillText(config.title, 38, 33);
 
   // Mode Badge (Tutorial vs Cyber Challenge)
   const badgeColor = currentLevel === 1 ? "#38bdf8" : "#ff5c77";
-  drawRoundedPanel(376, 21, 164, 24, 12, "rgba(0, 212, 255, 0.1)", badgeColor, null);
+  drawRoundedPanel(314, 21, 138, 24, 12, "rgba(0, 212, 255, 0.1)", badgeColor, null);
   ctx.textAlign = "center";
   ctx.fillStyle = badgeColor;
-  ctx.font = "bold 11px Consolas, monospace";
-  ctx.fillText(config.badge, 458, 33);
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText(config.badge, 383, 33.5);
+
+  // Modern Cyber-Tech Score Panel (with animated earn/loss highlight & delta chip)
+  const scoreBoxBorder =
+    scoreDeltaTimer > 0.15
+      ? isScoreGain
+        ? "#4ade80"
+        : isScoreLoss
+          ? "#ff4d6d"
+          : "#00d4ff"
+      : "rgba(0, 212, 255, 0.62)";
+  const scoreBoxGlow =
+    scoreDeltaTimer > 0.15
+      ? isScoreGain
+        ? "rgba(74, 222, 128, 0.55)"
+        : isScoreLoss
+          ? "rgba(255, 77, 109, 0.55)"
+          : "rgba(0, 212, 255, 0.4)"
+      : "rgba(0, 212, 255, 0.22)";
+
+  drawRoundedPanel(464, 17, 192, 32, 7, "#030a1a", scoreBoxBorder, scoreBoxGlow);
+
+  // Score indicator dot
+  ctx.fillStyle =
+    scoreDeltaTimer > 0.15 && isScoreGain
+      ? "#4ade80"
+      : scoreDeltaTimer > 0.15 && isScoreLoss
+        ? "#ff4d6d"
+        : "#00d4ff";
+  ctx.beginPath();
+  ctx.arc(476, 33, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText("SCORE", 485, 33.5);
+
+  // Animated rolling score readout
+  ctx.save();
+  const valueScale = scoreDeltaTimer > 0.65 && isScoreGain ? 1 + scorePulse * 0.08 : 1;
+  ctx.translate(527, 33.5);
+  ctx.scale(valueScale, valueScale);
+  ctx.fillStyle =
+    scoreDeltaTimer > 0.2 && isScoreGain
+      ? "#86efac"
+      : scoreDeltaTimer > 0.2 && isScoreLoss
+        ? "#fda4af"
+        : "#ffffff";
+  ctx.font = "bold 15px Consolas, monospace";
+  ctx.fillText(`${Math.round(displayScore)}`, 0, 0);
+  ctx.restore();
+
+  // Score change indicator pill (+100 / +150 / -50 / -25)
+  if (scoreDeltaTimer > 0 && lastScoreDelta !== 0) {
+    const deltaAlpha = Math.min(1, scoreDeltaTimer * 2);
+    const deltaText = isScoreGain ? `+${lastScoreDelta}` : `${lastScoreDelta}`;
+    const slideY = (1 - Math.min(1, (1.35 - scoreDeltaTimer) * 4)) * 4;
+    ctx.save();
+    ctx.globalAlpha = deltaAlpha;
+    ctx.fillStyle = isScoreGain ? "rgba(34, 197, 94, 0.24)" : "rgba(255, 77, 109, 0.24)";
+    ctx.strokeStyle = isScoreGain ? "#4ade80" : "#ff4d6d";
+    ctx.lineWidth = 1.1;
+    addRoundedRectPath(600, 23 - slideY, 48, 20, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = isScoreGain ? "#86efac" : "#fda4af";
+    ctx.font = "bold 10.5px Consolas, monospace";
+    ctx.fillText(deltaText, 624, 33.5 - slideY);
+    ctx.restore();
+  }
 
   // Segmented Recovery Progress Bar
   ctx.textAlign = "right";
   ctx.fillStyle = "#e6f4ff";
-  ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText(`PROGRESS: ${currentStepIndex} / ${totalSteps}`, 716, 33);
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText(`PROGRESS: ${currentStepIndex}/${totalSteps}`, 762, 33.5);
 
-  const barStartX = 728;
+  const barStartX = 772;
   const barY = 25;
   const segmentGap = 5;
-  const totalBarWidth = 192;
+  const totalBarWidth = 150;
   const segmentWidth = (totalBarWidth - segmentGap * (totalSteps - 1)) / totalSteps;
 
   for (let i = 0; i < totalSteps; i++) {
@@ -3525,6 +3640,23 @@ function update(deltaTime) {
   displayProgressRatio += (targetRatio - displayProgressRatio) * Math.min(1, deltaTime * 8);
   if (Math.abs(targetRatio - displayProgressRatio) < 0.002) {
     displayProgressRatio = targetRatio;
+  }
+
+  // Smoothly roll displayed canvas score toward true score & decay delta badge
+  if (displayScore !== score) {
+    displayScore += (score - displayScore) * Math.min(1, deltaTime * 12);
+    if (Math.abs(score - displayScore) < 0.5) {
+      displayScore = score;
+    }
+  }
+
+  if (scoreDeltaTimer > 0) {
+    scoreDeltaTimer = Math.max(0, scoreDeltaTimer - deltaTime);
+    if (scoreDeltaTimer === 0) {
+      lastScoreDelta = 0;
+      hudScoreDelta.classList.add("hidden");
+      hudScorePanel.classList.remove("hud-score-panel--gain", "hud-score-panel--loss");
+    }
   }
 
   if (progressShimmerTimer > 0) {
