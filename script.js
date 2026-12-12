@@ -253,6 +253,9 @@ let pauseOverlayFade = 0;
 let lastCompletedStepName = "";
 let clickRipples = [];
 let floatingPopups = [];
+let celebrationSparks = [];
+let playerTrail = [];
+let menuHideTimeoutId = null;
 
 // Player indicator & Level 2 hazard state
 let hazards = [];
@@ -781,6 +784,28 @@ function spawnPopup(x, y, text, color) {
   floatingPopups.push({ x, y, text, color, alpha: 1.0, vy: -34 });
 }
 
+function spawnSuccessBurst(x, y, count = 12, mode = "step") {
+  const palette =
+    mode === "victory"
+      ? ["#00d4ff", "#4ade80", "#67e8f9", "#fde047"]
+      : ["#00d4ff", "#4ade80", "#7dd3fc"];
+
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+    const speed = (mode === "victory" ? 75 : 52) + Math.random() * 68;
+    celebrationSparks.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 12,
+      radius: 1.6 + Math.random() * 1.8,
+      alpha: 0.95,
+      decay: 1.15 + Math.random() * 0.6,
+      color: palette[i % palette.length]
+    });
+  }
+}
+
 function triggerScoreChange(delta) {
   if (!delta) return;
   lastScoreDelta = delta;
@@ -832,6 +857,8 @@ function startLevel(levelNumber, keepScore = false) {
   lastCompletedStepName = "";
   clickRipples = [];
   floatingPopups = [];
+  celebrationSparks = [];
+  playerTrail = [];
   keysPressed = {};
   hazardInvulnTimer = levelNumber === 2 ? 1.35 : 1.0;
   hazardWarningTimer = 0;
@@ -942,9 +969,19 @@ function launchFromMenu(levelNumber) {
 
   hasGameStarted = true;
   hideResetConfirmation();
-  startScreen.classList.add("hidden");
-  startScreen.style.display = "none";
+
+  if (menuHideTimeoutId !== null) {
+    window.clearTimeout(menuHideTimeoutId);
+    menuHideTimeoutId = null;
+  }
+
+  startScreen.classList.add("start-overlay--exiting");
   startScreen.setAttribute("aria-hidden", "true");
+  menuHideTimeoutId = window.setTimeout(() => {
+    startScreen.classList.add("hidden");
+    startScreen.style.display = "none";
+    menuHideTimeoutId = null;
+  }, 240);
 
   initAudio();
   resetRunStats();
@@ -1039,18 +1076,26 @@ function returnToMainMenu() {
   stopMusicLoop();
   stopActiveSfx();
 
+  if (menuHideTimeoutId !== null) {
+    window.clearTimeout(menuHideTimeoutId);
+    menuHideTimeoutId = null;
+  }
+
   gameState = "start";
   currentLevel = 1;
   currentStepIndex = 0;
   keysPressed = {};
   hoveredButtonId = null;
+  pressedButtonId = null;
   activeMonitorAnim = "";
   activeMonitorAnimTimer = 0;
   levelTransitionTimer = 0;
   pauseOverlayFade = 0;
+  celebrationSparks = [];
+  playerTrail = [];
   hazards = [];
 
-  startScreen.classList.remove("hidden");
+  startScreen.classList.remove("hidden", "start-overlay--exiting");
   startScreen.style.display = "flex";
   startScreen.setAttribute("aria-hidden", "false");
   showMainMenuView();
@@ -1219,8 +1264,10 @@ function handleStepSelection(selectedLabel, clickedBtn) {
 
     spawnClickRipple(btnCenterX, btnCenterY, "#22c55e");
     spawnPopup(btnCenterX, clickedBtn.y + 8, `+${config.pointsCorrect} PTS`, "#4ade80");
+    spawnSuccessBurst(btnCenterX, btnCenterY, 12, "step");
     // Also spawn a confirmation pulse right on the central monitor
     spawnClickRipple(478, 250, "#00d4ff");
+    spawnSuccessBurst(478, 240, 8, "step");
 
     const encouragement = ENCOURAGING_MESSAGES[selectedLabel] || "Great job!";
     const nextStepLabel = config.steps[currentStepIndex];
@@ -1235,6 +1282,7 @@ function handleStepSelection(selectedLabel, clickedBtn) {
 
     if (currentStepIndex === config.steps.length) {
       // Run the visible System Restart animation before opening the completion modal
+      spawnSuccessBurst(478, 240, 22, "victory");
       gameState = "restarting";
       hoveredButtonId = null;
       stopMusicLoop();
@@ -1327,6 +1375,16 @@ function updateEffects(deltaTime) {
     popup.alpha -= 1.0 * deltaTime;
   });
   floatingPopups = floatingPopups.filter((p) => p.alpha > 0);
+
+  const drag = Math.pow(0.08, deltaTime);
+  celebrationSparks.forEach((spark) => {
+    spark.x += spark.vx * deltaTime;
+    spark.y += spark.vy * deltaTime;
+    spark.vx *= drag;
+    spark.vy *= drag;
+    spark.alpha -= spark.decay * deltaTime;
+  });
+  celebrationSparks = celebrationSparks.filter((s) => s.alpha > 0);
 }
 
 function getPlayerBounds() {
@@ -1480,20 +1538,24 @@ function drawCircuitBoard(time) {
 
 function drawParticles(deltaTime) {
   ctx.save();
-  ctx.shadowColor = "#00d4ff";
-  ctx.shadowBlur = 6;
 
-  dataParticles.forEach((particle) => {
+  for (let i = 0; i < dataParticles.length; i++) {
+    const particle = dataParticles[i];
     particle.y -= particle.speedY * (deltaTime * 60);
     if (particle.y < -10) {
       particle.y = CANVAS_HEIGHT + 10;
     }
 
-    ctx.fillStyle = `rgba(0, 212, 255, ${particle.alpha})`;
+    ctx.fillStyle = `rgba(0, 212, 255, ${(particle.alpha * 0.25).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(particle.x, particle.y, particle.radius * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(125, 211, 252, ${particle.alpha})`;
     ctx.beginPath();
     ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
     ctx.fill();
-  });
+  }
 
   ctx.restore();
 }
@@ -2667,7 +2729,8 @@ function drawPauseOverlay() {
 }
 
 function drawEndOverlay() {
-  const fade = Math.min(1, Math.max(0.05, endOverlayFade));
+  const rawFade = Math.min(1, Math.max(0.05, endOverlayFade));
+  const fade = 1 - Math.pow(1 - rawFade, 2);
   const slideOffset = (1 - fade) * 14;
   const isFinalVictory = gameState === "win";
   const isGameOver = gameState === "gameover";
@@ -3824,7 +3887,7 @@ function drawHoverBrackets(rect) {
 }
 
 function drawPlayerInteractionIndicator() {
-  // Draw click ripples & floating score popups
+  // Draw click ripples, celebration recovery sparks & floating score popups
   ctx.save();
   clickRipples.forEach((ripple) => {
     ctx.strokeStyle = ripple.color;
@@ -3833,6 +3896,19 @@ function drawPlayerInteractionIndicator() {
     ctx.beginPath();
     ctx.arc(ripple.x, ripple.y, ripple.radius, 0, Math.PI * 2);
     ctx.stroke();
+  });
+
+  celebrationSparks.forEach((spark) => {
+    ctx.globalAlpha = Math.max(0, spark.alpha * 0.3);
+    ctx.fillStyle = spark.color;
+    ctx.beginPath();
+    ctx.arc(spark.x, spark.y, spark.radius * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = Math.max(0, spark.alpha);
+    ctx.beginPath();
+    ctx.arc(spark.x, spark.y, spark.radius, 0, Math.PI * 2);
+    ctx.fill();
   });
 
   floatingPopups.forEach((popup) => {
@@ -3848,6 +3924,15 @@ function drawPlayerInteractionIndicator() {
 
   if (gameState !== "playing") return;
 
+  // Update lightweight player motion trail (max 5 points)
+  const lastTrail = playerTrail[playerTrail.length - 1];
+  if (!lastTrail || Math.hypot(player.x - lastTrail.x, player.y - lastTrail.y) > 4) {
+    playerTrail.push({ x: player.x, y: player.y });
+    if (playerTrail.length > 5) {
+      playerTrail.shift();
+    }
+  }
+
   // Blink during brief post-hit shield in Level 2
   if (
     currentLevel === 2 &&
@@ -3857,11 +3942,24 @@ function drawPlayerInteractionIndicator() {
     return;
   }
 
-  // Visible Cyber Probe character indicator at (player.x, player.y)
-  const reticleRadius = hoveredButtonId ? 14 : player.radius;
+  // Soft movement trail behind player probe
   const reticleColor = hoveredButtonId ? "#22c55e" : "#00d4ff";
-
   ctx.save();
+  for (let t = 0; t < playerTrail.length - 1; t++) {
+    const pt = playerTrail[t];
+    const ratio = (t + 1) / playerTrail.length;
+    ctx.fillStyle = hoveredButtonId
+      ? `rgba(34, 197, 94, ${(ratio * 0.22).toFixed(3)})`
+      : `rgba(0, 212, 255, ${(ratio * 0.22).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 2 + ratio * 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Visible Cyber Probe character indicator at (player.x, player.y)
+  const breath = Math.sin(animationTime * 5) * 1.2;
+  const reticleRadius = (hoveredButtonId ? 14 : player.radius) + breath * 0.5;
+
   // Soft glow halo
   ctx.fillStyle = hoveredButtonId
     ? "rgba(34, 197, 94, 0.22)"
@@ -3870,10 +3968,21 @@ function drawPlayerInteractionIndicator() {
   ctx.arc(player.x, player.y, reticleRadius + 5, 0, Math.PI * 2);
   ctx.fill();
 
+  // Smooth rotating outer dashed targeting arc
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(animationTime * 2.4);
+  ctx.setLineDash([5, 5]);
+  ctx.strokeStyle = hoveredButtonId ? "rgba(74, 222, 128, 0.72)" : "rgba(125, 211, 252, 0.65)";
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 0, reticleRadius + 3.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
   ctx.strokeStyle = reticleColor;
   ctx.lineWidth = 2.2;
-  ctx.shadowColor = reticleColor;
-  ctx.shadowBlur = 12;
 
   ctx.beginPath();
   ctx.arc(player.x, player.y, reticleRadius, 0, Math.PI * 2);
@@ -4020,11 +4129,13 @@ function update(deltaTime) {
     endOverlayFade = Math.min(1, endOverlayFade + deltaTime * 2.8);
   }
 
+  if (gameState !== "paused" && gameState !== "start") {
+    updateEffects(deltaTime);
+  }
+
   if (gameState !== "playing" && gameState !== "restarting") {
     return;
   }
-
-  updateEffects(deltaTime);
 
   // Smoothly animate recovery progress bar toward target completion ratio
   const targetRatio = currentStepIndex / LEVEL_CONFIGS[currentLevel].steps.length;
