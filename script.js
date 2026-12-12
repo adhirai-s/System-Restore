@@ -212,6 +212,8 @@ let feedbackMessage = "";
 let feedbackType = "info"; // "info" | "success" | "error"
 let wrongFlashStep = null;
 let wrongFlashTimer = 0;
+let correctFlashStep = null;
+let correctFlashTimer = 0;
 let hoveredButtonId = null;
 
 // Visual feedback effects
@@ -689,6 +691,8 @@ function startLevel(levelNumber, keepScore = false) {
   displayedSteps = createShuffledSteps(config.steps);
   wrongFlashStep = null;
   wrongFlashTimer = 0;
+  correctFlashStep = null;
+  correctFlashTimer = 0;
   hoveredButtonId = null;
   monitorPulseTimer = 0;
   monitorShakeTimer = 0;
@@ -724,7 +728,7 @@ function startLevel(levelNumber, keepScore = false) {
     player.x = 636;
     player.y = 250;
     hazards = [];
-    feedbackMessage = "Repair Tutorial: Click or move to the 4 recovery steps in order.";
+    feedbackMessage = `Repair Tutorial: Select "${config.steps[0]}" first, then follow Steps 2 to 4 in order.`;
     systemStatus.textContent = "STATUS: LEVEL 1 // REPAIR TUTORIAL";
     footerHint.textContent = "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
   }
@@ -995,6 +999,9 @@ function handleStepSelection(selectedLabel, clickedBtn) {
     syncStatsMenuDisplay();
 
     wrongFlashStep = null;
+    wrongFlashTimer = 0;
+    correctFlashStep = selectedLabel;
+    correctFlashTimer = 0.65;
     monitorPulseTimer = 0.7;
     progressShimmerTimer = 0.8;
     lastCompletedStepName = selectedLabel;
@@ -1006,7 +1013,11 @@ function handleStepSelection(selectedLabel, clickedBtn) {
     spawnClickRipple(478, 250, "#00d4ff");
 
     const encouragement = ENCOURAGING_MESSAGES[selectedLabel] || "Great job!";
-    feedbackMessage = `${encouragement} (+${config.pointsCorrect} pts)`;
+    const nextStepLabel = config.steps[currentStepIndex];
+    feedbackMessage =
+      currentLevel === 1 && nextStepLabel
+        ? `${encouragement} (+${config.pointsCorrect} pts) Next: "${nextStepLabel}"`
+        : `${encouragement} (+${config.pointsCorrect} pts)`;
     feedbackType = "success";
 
     if (currentStepIndex === config.steps.length) {
@@ -1037,7 +1048,7 @@ function handleStepSelection(selectedLabel, clickedBtn) {
       feedbackMessage = `Incorrect step! "${selectedLabel}" is out of order (-${config.pointsWrong} pts).`;
     } else {
       spawnPopup(btnCenterX, clickedBtn.y + 8, "WRONG ORDER", "#ff4d6d");
-      feedbackMessage = `Not quite! "${selectedLabel}" cannot run yet — check the tutorial guide.`;
+      feedbackMessage = `Out of order! Select "${expectedLabel}" (Step ${currentStepIndex + 1} of ${config.steps.length}) before "${selectedLabel}".`;
     }
 
     wrongFlashStep = selectedLabel;
@@ -2145,13 +2156,19 @@ function drawActionButton(rect, label, isHovered, accentColor = "#00d4ff") {
 function drawFeedbackBanner() {
   let borderColor = "rgba(0, 212, 255, 0.45)";
   let textColor = "#bfefff";
+  let badgeSymbol = "i";
+  let badgeColor = "#00d4ff";
 
   if (feedbackType === "success") {
     borderColor = "#22c55e";
     textColor = "#86efac";
+    badgeSymbol = "OK";
+    badgeColor = "#22c55e";
   } else if (feedbackType === "error") {
     borderColor = "#ff4d6d";
     textColor = "#fda4af";
+    badgeSymbol = "!";
+    badgeColor = "#ff4d6d";
   }
 
   drawRoundedPanel(
@@ -2166,11 +2183,26 @@ function drawFeedbackBanner() {
   );
 
   ctx.save();
+  // Status icon pill on left of feedback bar
+  drawRoundedPanel(
+    36,
+    483,
+    30,
+    26,
+    6,
+    "rgba(3, 10, 24, 0.9)",
+    badgeColor,
+    null
+  );
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  ctx.fillStyle = badgeColor;
+  ctx.font = "bold 11.5px Consolas, monospace";
+  ctx.fillText(badgeSymbol, 51, 496.5);
+
   ctx.fillStyle = textColor;
-  ctx.font = "bold 14.5px Consolas, monospace";
-  ctx.fillText(feedbackMessage, CANVAS_WIDTH / 2, 496);
+  ctx.font = "bold 13.5px Consolas, monospace";
+  ctx.fillText(feedbackMessage, CANVAS_WIDTH / 2 + 12, 496.5);
   ctx.restore();
 }
 
@@ -2385,66 +2417,126 @@ function drawEndOverlay() {
 // 8. Level 1 Visuals (Computer Repair Tutorial)
 // =========================================
 function drawLevel1CenterTutorial() {
+  const config = LEVEL_CONFIGS[1];
+  const totalSteps = config.steps.length;
+  const isAllDone = currentStepIndex >= totalSteps;
+
   drawRoundedPanel(
     294,
     66,
     360,
     390,
     10,
-    "rgba(7, 16, 34, 0.9)",
-    "rgba(0, 212, 255, 0.38)",
-    "rgba(0, 212, 255, 0.16)"
+    "rgba(7, 16, 34, 0.92)",
+    "rgba(0, 212, 255, 0.4)",
+    "rgba(0, 212, 255, 0.18)"
   );
 
   ctx.save();
   ctx.textAlign = "center";
   ctx.fillStyle = "#00d4ff";
   ctx.font = "bold 13px Consolas, monospace";
-  ctx.fillText("CENTRAL WORKSTATION // REPAIR TUTORIAL", 474, 88);
+  ctx.fillText("CENTRAL WORKSTATION // REPAIR TUTORIAL", 474, 86);
   ctx.restore();
 
   // Larger central computer monitor
   drawCentralMonitor(306, 94, 336, 232);
 
-  // Tutorial instruction card below the monitor
+  // Clear Tutorial Instruction & Visual Step Stepper below the monitor
   drawRoundedPanel(
     306,
     356,
     336,
     88,
     8,
-    "rgba(0, 212, 255, 0.08)",
-    "rgba(0, 212, 255, 0.34)",
+    "rgba(4, 13, 30, 0.9)",
+    isAllDone ? "rgba(34, 197, 94, 0.55)" : "rgba(0, 212, 255, 0.42)",
     null
   );
 
   ctx.save();
-  ctx.fillStyle = "#38bdf8";
-  ctx.font = "bold 12px Consolas, monospace";
-  ctx.fillText("COMPUTER REPAIR TUTORIAL GUIDE:", 322, 375);
-
-  ctx.fillStyle = "#e6f4ff";
-  ctx.font = "11.5px Consolas, monospace";
-  ctx.fillText("Restore the PC in 4 logical steps:", 322, 395);
-
-  ctx.fillStyle = "#7dd3fc";
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = isAllDone ? "#4ade80" : "#00d4ff";
   ctx.font = "bold 11.5px Consolas, monospace";
-  ctx.fillText("1.Scan -> 2.Errors -> 3.Point -> 4.Reboot", 322, 414);
+  ctx.fillText(
+    isAllDone
+      ? "TUTORIAL COMPLETE // ALL 4 STEPS VERIFIED"
+      : `TUTORIAL GUIDE // STEP ${currentStepIndex + 1} OF ${totalSteps}`,
+    318,
+    373
+  );
 
-  ctx.fillStyle = "#94a3b8";
+  ctx.fillStyle = "#cbd5e1";
   ctx.font = "10.5px Consolas, monospace";
   ctx.fillText(
-    lastCompletedStepName
-      ? `Last step executed: ${lastCompletedStepName}`
-      : "Click the matching step on the right panel.",
-    322,
-    433
+    isAllDone
+      ? "System core is restarting cleanly..."
+      : "Follow the highlighted order on the right panel:",
+    318,
+    389
+  );
+
+  // 4-step interactive visual progression pills
+  const stepperLabels = ["1.Scan", "2.Errors", "3.Restore", "4.Restart"];
+  const pillW = 69;
+  const pillGap = 12;
+  const pillY = 397;
+  const pillH = 22;
+
+  stepperLabels.forEach((shortLabel, idx) => {
+    const px = 318 + idx * (pillW + pillGap);
+    const done = idx < currentStepIndex;
+    const isNext = idx === currentStepIndex && !isAllDone;
+    const pulse = isNext ? 0.6 + 0.4 * Math.sin(animationTime * 5.2) : 1;
+
+    ctx.fillStyle = done
+      ? "rgba(34, 197, 94, 0.24)"
+      : isNext
+        ? `rgba(0, 212, 255, ${0.14 + 0.12 * pulse})`
+        : "rgba(15, 23, 42, 0.85)";
+    ctx.strokeStyle = done
+      ? "#22c55e"
+      : isNext
+        ? "#00e5ff"
+        : "rgba(136, 169, 201, 0.34)";
+    ctx.lineWidth = isNext ? 1.7 : 1.1;
+    addRoundedRectPath(px, pillY, pillW, pillH, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = done ? "#86efac" : isNext ? "#ffffff" : "#88a9c9";
+    ctx.font = `bold ${isNext ? 10 : 9.5}px Consolas, monospace`;
+    ctx.fillText(done ? `${shortLabel}` : shortLabel, px + pillW / 2, pillY + pillH / 2 + 0.5);
+
+    if (idx < stepperLabels.length - 1) {
+      ctx.fillStyle = done ? "#22c55e" : "#475569";
+      ctx.font = "bold 10px Consolas, monospace";
+      ctx.fillText(">", px + pillW + pillGap / 2, pillY + pillH / 2 + 0.5);
+    }
+  });
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const nextFullStep = config.steps[currentStepIndex];
+  ctx.fillStyle = isAllDone ? "#4ade80" : "#7dd3fc";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText(
+    isAllDone
+      ? "STATUS: System Restored!"
+      : `NEXT ACTION: Click "${nextFullStep}"`,
+    318,
+    435
   );
   ctx.restore();
 }
 
 function drawLevel1RecoveryButtons() {
   const config = LEVEL_CONFIGS[1];
+  const totalSteps = config.steps.length;
+  const expectedLabel = config.steps[currentStepIndex];
 
   drawRoundedPanel(
     668,
@@ -2452,19 +2544,36 @@ function drawLevel1RecoveryButtons() {
     268,
     390,
     10,
-    "rgba(7, 16, 34, 0.92)",
-    "rgba(0, 212, 255, 0.38)",
-    "rgba(0, 212, 255, 0.16)"
+    "rgba(7, 16, 34, 0.93)",
+    "rgba(0, 212, 255, 0.42)",
+    "rgba(0, 212, 255, 0.18)"
   );
 
   ctx.save();
+  ctx.textAlign = "left";
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 14px Consolas, monospace";
-  ctx.fillText("RECOVERY STEPS", 684, 90);
+  ctx.font = "bold 13.5px Consolas, monospace";
+  ctx.fillText("RECOVERY STEPS", 682, 87);
 
+  ctx.textAlign = "right";
+  ctx.fillStyle = currentStepIndex === totalSteps ? "#22c55e" : "#7dd3fc";
+  ctx.font = "bold 11px Consolas, monospace";
+  ctx.fillText(`${currentStepIndex}/${totalSteps} DONE`, 922, 87);
+
+  ctx.textAlign = "left";
   ctx.fillStyle = "#88a9c9";
-  ctx.font = "11.5px Consolas, monospace";
-  ctx.fillText("Select steps in order:", 684, 110);
+  ctx.font = "10.5px Consolas, monospace";
+  ctx.fillText("Click steps in order (next is highlighted):", 682, 103);
+
+  // Panel-top mini recovery progress strip
+  addRoundedRectPath(682, 110, 240, 4, 2);
+  ctx.fillStyle = "#030916";
+  ctx.fill();
+  if (displayProgressRatio > 0.01) {
+    addRoundedRectPath(682, 110, Math.max(8, 240 * displayProgressRatio), 4, 2);
+    ctx.fillStyle = currentStepIndex === totalSteps ? "#22c55e" : "#00d4ff";
+    ctx.fill();
+  }
   ctx.restore();
 
   const completedSteps = config.steps.slice(0, currentStepIndex);
@@ -2472,64 +2581,175 @@ function drawLevel1RecoveryButtons() {
 
   buttons.forEach((btn) => {
     const isCompleted = completedSteps.includes(btn.label);
+    const isNextTarget =
+      !isCompleted && btn.label === expectedLabel && gameState === "playing";
     const isWrong = wrongFlashStep === btn.label && wrongFlashTimer > 0;
+    const isJustCorrect = correctFlashStep === btn.label && correctFlashTimer > 0;
     const isHovered = hoveredButtonId === btn.id && !isCompleted && gameState === "playing";
+    const targetPulse = isNextTarget
+      ? 0.5 + 0.5 * Math.sin(animationTime * 4.5)
+      : 0;
+    const shakeX = isWrong ? Math.sin(animationTime * 55) * 3 : 0;
+    const bx = btn.x + shakeX;
+    const by = btn.y;
 
-    let fillColor = "rgba(0, 212, 255, 0.09)";
-    let borderColor = "rgba(0, 212, 255, 0.5)";
+    let fillColor = "rgba(0, 212, 255, 0.06)";
+    let borderColor = "rgba(0, 212, 255, 0.34)";
     let glowColor = null;
-    let textColor = "#e6f4ff";
+    let textColor = "#cbd5e1";
 
     if (isCompleted) {
-      fillColor = "rgba(34, 197, 94, 0.18)";
-      borderColor = "#22c55e";
-      glowColor = "rgba(34, 197, 94, 0.38)";
+      fillColor = isJustCorrect ? "rgba(34, 197, 94, 0.28)" : "rgba(34, 197, 94, 0.17)";
+      borderColor = isJustCorrect ? "#4ade80" : "#22c55e";
+      glowColor = isJustCorrect ? "rgba(74, 222, 128, 0.72)" : "rgba(34, 197, 94, 0.35)";
       textColor = "#bbf7d0";
     } else if (isWrong) {
       fillColor = "rgba(255, 77, 109, 0.24)";
       borderColor = "#ff4d6d";
-      glowColor = "rgba(255, 77, 109, 0.55)";
+      glowColor = "rgba(255, 77, 109, 0.62)";
       textColor = "#fecdd3";
     } else if (isHovered) {
-      fillColor = "rgba(0, 212, 255, 0.24)";
-      borderColor = "#00d4ff";
-      glowColor = "rgba(0, 212, 255, 0.7)";
+      fillColor = "rgba(0, 212, 255, 0.26)";
+      borderColor = "#67e8f9";
+      glowColor = "rgba(0, 212, 255, 0.78)";
+      textColor = "#ffffff";
+    } else if (isNextTarget) {
+      fillColor = `rgba(0, 212, 255, ${0.12 + 0.08 * targetPulse})`;
+      borderColor = "#00e5ff";
+      glowColor = `rgba(0, 212, 255, ${0.35 + 0.3 * targetPulse})`;
       textColor = "#ffffff";
     }
 
     // Circuit trace connecting each button to the central monitor panel
     ctx.save();
     ctx.strokeStyle = isCompleted
-      ? "rgba(34, 197, 94, 0.65)"
-      : isHovered
+      ? "rgba(34, 197, 94, 0.68)"
+      : isHovered || isNextTarget
         ? "#00d4ff"
-        : "rgba(0, 212, 255, 0.25)";
-    ctx.lineWidth = isHovered ? 2.4 : 1.5;
+        : "rgba(0, 212, 255, 0.22)";
+    ctx.lineWidth = isHovered || isNextTarget ? 2.4 : 1.4;
     ctx.beginPath();
-    ctx.moveTo(654, btn.y + btn.h / 2);
-    ctx.lineTo(btn.x, btn.y + btn.h / 2);
+    ctx.moveTo(654, by + btn.h / 2);
+    ctx.lineTo(bx, by + btn.h / 2);
     ctx.stroke();
+
+    if (isNextTarget) {
+      const pulseT = (animationTime * 1.1) % 1;
+      const dotX = 654 + (bx - 654) * pulseT;
+      ctx.fillStyle = "#7dd3fc";
+      ctx.beginPath();
+      ctx.arc(dotX, by + btn.h / 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
-    drawRoundedPanel(btn.x, btn.y, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
+    drawRoundedPanel(bx, by, btn.w, btn.h, 8, fillColor, borderColor, glowColor);
 
     if (isHovered) {
-      drawHoverBrackets(btn);
+      drawHoverBrackets({ x: bx, y: by, w: btn.w, h: btn.h });
     }
 
     ctx.save();
-    ctx.fillStyle = textColor;
-    ctx.font = "bold 15px Consolas, monospace";
-    ctx.fillText(btn.label, btn.x + 16, btn.y + 26);
+    // Left vertical accent stripe
+    ctx.fillStyle = isCompleted
+      ? "#22c55e"
+      : isWrong
+        ? "#ff4d6d"
+        : isNextTarget || isHovered
+          ? "#00e5ff"
+          : "rgba(0, 212, 255, 0.35)";
+    addRoundedRectPath(bx + 2, by + 6, 3.5, btn.h - 12, 2);
+    ctx.fill();
 
-    ctx.font = "bold 11px Consolas, monospace";
+    // Circular step status badge on left
+    const iconX = bx + 22;
+    const iconY = by + btn.h / 2;
+    ctx.fillStyle = isCompleted
+      ? "rgba(34, 197, 94, 0.25)"
+      : isWrong
+        ? "rgba(255, 77, 109, 0.25)"
+        : isNextTarget
+          ? "rgba(0, 212, 255, 0.22)"
+          : "rgba(15, 23, 42, 0.7)";
+    ctx.strokeStyle = isCompleted
+      ? "#22c55e"
+      : isWrong
+        ? "#ff4d6d"
+        : isNextTarget || isHovered
+          ? "#00e5ff"
+          : "rgba(136, 169, 201, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(iconX, iconY, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
     if (isCompleted) {
+      ctx.strokeStyle = "#4ade80";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(iconX - 4.5, iconY + 0.5);
+      ctx.lineTo(iconX - 1, iconY + 4);
+      ctx.lineTo(iconX + 5, iconY - 4);
+      ctx.stroke();
+    } else if (isWrong) {
+      ctx.strokeStyle = "#ff5c77";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(iconX - 3.5, iconY - 3.5);
+      ctx.lineTo(iconX + 3.5, iconY + 3.5);
+      ctx.moveTo(iconX + 3.5, iconY - 3.5);
+      ctx.lineTo(iconX - 3.5, iconY + 3.5);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = isNextTarget || isHovered ? "#00e5ff" : "#64748b";
+      ctx.beginPath();
+      ctx.arc(iconX, iconY, isNextTarget ? 3.5 + targetPulse * 1.2 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Highlight tag on bottom-right for next expected choice (never overlaps title)
+    if (isNextTarget && !isWrong) {
+      ctx.fillStyle = "rgba(0, 212, 255, 0.2)";
+      ctx.strokeStyle = "#00e5ff";
+      ctx.lineWidth = 1;
+      addRoundedRectPath(bx + btn.w - 46, by + 35, 38, 15, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#67e8f9";
+      ctx.font = "bold 8.5px Consolas, monospace";
+      ctx.fillText("NEXT", bx + btn.w - 27, by + 43);
+    }
+
+    // Step title & clear status subtitle
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = textColor;
+    ctx.font = "bold 13px Consolas, monospace";
+    ctx.fillText(btn.label, bx + 38, by + 24);
+
+    ctx.font = "bold 10px Consolas, monospace";
+    if (isJustCorrect) {
+      ctx.fillStyle = "#4ade80";
+      ctx.fillText(`VERIFIED! +${config.pointsCorrect} PTS`, bx + 38, by + 45);
+    } else if (isCompleted) {
       const stepNum = config.steps.indexOf(btn.label) + 1;
       ctx.fillStyle = "#22c55e";
-      ctx.fillText(`STEP ${stepNum} COMPLETE`, btn.x + 16, btn.y + 46);
+      ctx.fillText(`STEP ${stepNum} COMPLETE (+${config.pointsCorrect} PTS)`, bx + 38, by + 45);
+    } else if (isWrong) {
+      ctx.fillStyle = "#fda4af";
+      ctx.fillText(`OUT OF ORDER - DO STEP ${currentStepIndex + 1}`, bx + 38, by + 45);
+    } else if (isHovered) {
+      ctx.fillStyle = "#67e8f9";
+      ctx.fillText("CLICK / PRESS SPACE >", bx + 38, by + 45);
+    } else if (isNextTarget) {
+      ctx.fillStyle = "#00d4ff";
+      ctx.fillText("RECOMMENDED NEXT", bx + 38, by + 45);
     } else {
-      ctx.fillStyle = isHovered ? "#00d4ff" : "#88a9c9";
-      ctx.fillText(isHovered ? "PRESS SPACE OR CLICK >" : "READY", btn.x + 16, btn.y + 46);
+      ctx.fillStyle = "#7c98b6";
+      ctx.fillText("STANDBY - CLICK IN ORDER", bx + 38, by + 45);
     }
     ctx.restore();
   });
@@ -3097,6 +3317,13 @@ function update(deltaTime) {
     wrongFlashTimer = Math.max(0, wrongFlashTimer - deltaTime);
     if (wrongFlashTimer === 0) {
       wrongFlashStep = null;
+    }
+  }
+
+  if (correctFlashTimer > 0) {
+    correctFlashTimer = Math.max(0, correctFlashTimer - deltaTime);
+    if (correctFlashTimer === 0) {
+      correctFlashStep = null;
     }
   }
 
