@@ -234,6 +234,8 @@ let wrongFlashTimer = 0;
 let correctFlashStep = null;
 let correctFlashTimer = 0;
 let hoveredButtonId = null;
+let pressedButtonId = null;
+const buttonHoverAmounts = {};
 
 // Visual feedback effects
 let monitorPulseTimer = 0;
@@ -2462,27 +2464,57 @@ function drawMonitorRestartAnim(scrX, scrY, scrW, scrH, progress) {
 }
 
 function drawActionButton(rect, label, isHovered, accentColor = "#00d4ff") {
-  const fillColor = isHovered ? accentColor : "rgba(0, 212, 255, 0.12)";
-  const textColor = isHovered ? "#030917" : accentColor;
+  const prevHover = buttonHoverAmounts[rect.id] || 0;
+  const hoverTarget = isHovered ? 1 : 0;
+  const hoverT = prevHover + (hoverTarget - prevHover) * 0.24;
+  buttonHoverAmounts[rect.id] = hoverT;
 
-  drawRoundedPanel(
-    rect.x,
-    rect.y,
-    rect.w,
-    rect.h,
-    6,
-    fillColor,
-    accentColor,
-    isHovered ? accentColor : "rgba(0, 212, 255, 0.35)"
-  );
+  const isPressed = pressedButtonId === rect.id && isHovered;
+  const scale = isPressed ? 0.965 : 1 + 0.025 * hoverT;
+  const offsetY = isPressed ? 1.5 : -1.5 * hoverT;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2 + offsetY;
 
   ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+
+  const localX = -rect.w / 2;
+  const localY = -rect.h / 2;
+
+  const idleFill =
+    hoverT > 0.55
+      ? accentColor
+      : `rgba(0, 212, 255, ${(0.1 + 0.26 * hoverT).toFixed(3)})`;
+  const textColor = hoverT > 0.55 ? "#030917" : "#e6f9ff";
+  const glowColor =
+    isPressed || hoverT > 0.2 ? accentColor : "rgba(0, 212, 255, 0.34)";
+
+  drawRoundedPanel(
+    localX,
+    localY,
+    rect.w,
+    rect.h,
+    7,
+    idleFill,
+    hoverT > 0.3 ? "#a5f3fc" : accentColor,
+    glowColor
+  );
+
+  // Subtle top highlight sheen for crisp cyber-tech button depth
+  if (!isPressed) {
+    ctx.fillStyle =
+      hoverT > 0.55 ? "rgba(255, 255, 255, 0.28)" : "rgba(125, 211, 252, 0.14)";
+    addRoundedRectPath(localX + 2, localY + 2, rect.w - 4, 4, 2);
+    ctx.fill();
+  }
+
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = textColor;
   const fontSize = rect.w < 190 ? 12.5 : 14;
   ctx.font = `bold ${fontSize}px Consolas, monospace`;
-  ctx.fillText(label.toUpperCase(), rect.x + rect.w / 2, rect.y + rect.h / 2);
+  ctx.fillText(label.toUpperCase(), 0, 0.5);
   ctx.restore();
 }
 
@@ -4289,8 +4321,19 @@ canvas.addEventListener("mousemove", (event) => {
   refreshCursorHover();
 });
 
+canvas.addEventListener("mousedown", (event) => {
+  const pos = getCanvasCoordinates(event);
+  const hitButton = getButtonAtPosition(pos.x, pos.y);
+  pressedButtonId = hitButton ? hitButton.id : null;
+});
+
+window.addEventListener("mouseup", () => {
+  pressedButtonId = null;
+});
+
 canvas.addEventListener("mouseleave", () => {
   mousePos.insideCanvas = false;
+  pressedButtonId = null;
   refreshCursorHover();
 });
 
@@ -4389,6 +4432,7 @@ window.addEventListener("keyup", (event) => {
 
 window.addEventListener("blur", () => {
   keysPressed = {};
+  pressedButtonId = null;
 });
 
 // Initialize HUD, audio controls, saved statistics, level cards, and start rendering loop

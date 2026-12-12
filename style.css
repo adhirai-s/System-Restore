@@ -323,23 +323,27 @@ body {
 }
 
 .hud-btn {
-  padding: 5px 10px;
-  min-height: 28px;
+  padding: 5px 11px;
+  min-height: 30px;
   font-family: "Consolas", "Courier New", monospace;
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--neon-blue);
-  background-color: rgba(0, 212, 255, 0.1);
-  border: 1px solid var(--neon-blue);
-  border-radius: 5px;
+  color: #7dd3fc;
+  background: rgba(0, 212, 255, 0.1);
+  border: 1px solid rgba(0, 212, 255, 0.85);
+  border-radius: 6px;
   cursor: pointer;
   touch-action: manipulation;
-  box-shadow: 0 0 10px rgba(0, 212, 255, 0.18);
+  box-shadow:
+    0 0 10px rgba(0, 212, 255, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
   transition:
     background-color 0.18s ease,
+    border-color 0.18s ease,
     color 0.18s ease,
+    transform 0.12s ease,
     box-shadow 0.18s ease,
     opacity 0.18s ease;
 }
@@ -347,9 +351,18 @@ body {
 .hud-btn:hover:not(:disabled),
 .hud-btn:focus-visible:not(:disabled) {
   outline: none;
-  background-color: var(--neon-blue);
+  background: var(--neon-blue);
+  border-color: #7dd3fc;
   color: #030917;
-  box-shadow: 0 0 16px rgba(0, 212, 255, 0.65);
+  transform: translateY(-1px);
+  box-shadow: 0 0 18px rgba(0, 212, 255, 0.75);
+}
+
+.hud-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+  box-shadow:
+    0 0 10px rgba(0, 212, 255, 0.45),
+    inset 0 2px 5px rgba(0, 0, 0, 0.35);
 }
 
 .hud-btn--secondary {
@@ -835,7 +848,12 @@ body {
   outline: none;
   background: #ff4d6d;
   color: #030917;
-  box-shadow: 0 0 12px rgba(255, 77, 109, 0.55);
+  transform: translateY(-1px);
+  box-shadow: 0 0 14px rgba(255, 77, 109, 0.6);
+}
+
+.menu-reset-btn:active {
+  transform: translateY(1px) scale(0.96);
 }
 
 .menu-reset-btn--danger {
@@ -875,62 +893,71 @@ body {
 
 .start-btn,
 .menu-secondary-btn {
-  padding: 9px 24px;
-  min-height: 38px;
+  padding: 10px 26px;
+  min-height: 40px;
+  min-width: 174px;
   font-family: "Consolas", "Courier New", monospace;
-  font-size: clamp(0.78rem, 1.05vw, 0.88rem);
+  font-size: clamp(0.8rem, 1.05vw, 0.88rem);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
   touch-action: manipulation;
   transition:
+    background 0.2s ease,
     background-color 0.2s ease,
+    border-color 0.2s ease,
     color 0.2s ease,
-    transform 0.15s ease,
+    transform 0.13s ease,
     box-shadow 0.2s ease;
 }
 
 .start-btn {
   color: #020918;
-  background: linear-gradient(135deg, #38e8ff 0%, #00c4f0 100%);
-  border: 2px solid #67e8f9;
+  background: linear-gradient(135deg, #4ef0ff 0%, #00c4f0 100%);
+  border: 1.5px solid #a5f3fc;
   box-shadow:
-    0 0 18px rgba(0, 212, 255, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    0 0 20px rgba(0, 212, 255, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
 }
 
 .start-btn:hover,
 .start-btn:focus-visible {
   outline: none;
-  background: linear-gradient(135deg, #7dd3fc 0%, #22d3ee 100%);
-  border-color: #a5f3fc;
+  background: linear-gradient(135deg, #a5f3fc 0%, #22d3ee 100%);
+  border-color: #ecfeff;
   transform: translateY(-2px);
-  box-shadow: 0 0 28px rgba(0, 212, 255, 0.9);
+  box-shadow:
+    0 0 30px rgba(0, 212, 255, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
 
 .menu-secondary-btn {
-  color: #7dd3fc;
-  background: rgba(0, 212, 255, 0.08);
-  border: 1.5px solid rgba(0, 212, 255, 0.8);
+  color: #e0f7ff;
+  background: linear-gradient(180deg, rgba(0, 212, 255, 0.14) 0%, rgba(4, 16, 40, 0.92) 100%);
+  border: 1.5px solid rgba(0, 212, 255, 0.85);
   box-shadow:
-    0 0 12px rgba(0, 212, 255, 0.22),
-    inset 0 0 10px rgba(0, 212, 255, 0.08);
+    0 0 14px rgba(0, 212, 255, 0.24),
+    inset 0 1px 0 rgba(125, 211, 252, 0.25);
 }
 
 .menu-secondary-btn:hover,
 .menu-secondary-btn:focus-visible {
   outline: none;
-  background-color: var(--neon-blue);
+  background: linear-gradient(135deg, #38e8ff 0%, #00c4f0 100%);
+  border-color: #a5f3fc;
   color: #030917;
   transform: translateY(-2px);
-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.7);
+  box-shadow: 0 0 24px rgba(0, 212, 255, 0.78);
 }
 
 .start-btn:active,
 .menu-secondary-btn:active {
-  transform: translateY(0);
+  transform: translateY(1px) scale(0.97);
+  box-shadow:
+    0 0 12px rgba(0, 212, 255, 0.45),
+    inset 0 2px 6px rgba(0, 0, 0, 0.4);
 }
 
 .level-select {
