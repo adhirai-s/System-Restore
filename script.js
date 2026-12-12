@@ -67,7 +67,12 @@ const hudScoreDelta = document.getElementById("hudScoreDelta");
 const hudTimerPanel = document.getElementById("hudTimerPanel");
 const hudTimer = document.getElementById("hudTimer");
 const hudTimerState = document.getElementById("hudTimerState");
+const hudProgressPanel = document.getElementById("hudProgressPanel");
 const hudProgress = document.getElementById("hudProgress");
+const hudRemainingTasks = document.getElementById("hudRemainingTasks");
+const hudProgressPercent = document.getElementById("hudProgressPercent");
+const hudProgressBar = document.getElementById("hudProgressBar");
+const hudProgressBarFill = document.getElementById("hudProgressBarFill");
 const systemStatus = document.getElementById("systemStatus");
 const footerHint = document.getElementById("footerHint");
 
@@ -153,6 +158,10 @@ const hudRenderCache = {
   scoreText: null,
   timerText: null,
   progressText: null,
+  remainingTasksText: null,
+  progressPctText: null,
+  progressBarPct: null,
+  progressComplete: null,
   scoreDeltaHidden: null,
   scoreGainLossCleared: false,
   isPaused: null,
@@ -927,12 +936,48 @@ function syncHud() {
     safeSetText(hudTimer, nextTimerText);
   }
 
+  const totalTasks = config.steps.length;
+  const completedTasks = isStart ? 0 : Math.min(totalTasks, currentStepIndex);
+  const remainingTasks = isStart ? 0 : Math.max(0, totalTasks - completedTasks);
+  const progressPct =
+    isStart || totalTasks <= 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
+  const isLevelTasksComplete = !isStart && remainingTasks === 0;
+
   const nextProgressText = isStart
-    ? "PROGRESS: 0/0"
-    : `PROGRESS: ${currentStepIndex}/${config.steps.length}`;
+    ? "TASKS: 0/0"
+    : `TASKS: ${completedTasks}/${totalTasks}`;
   if (hudRenderCache.progressText !== nextProgressText) {
     hudRenderCache.progressText = nextProgressText;
     safeSetText(hudProgress, nextProgressText);
+  }
+
+  const nextRemainingText = isStart
+    ? "LEFT: 0"
+    : isLevelTasksComplete
+      ? "COMPLETE!"
+      : `LEFT: ${remainingTasks}`;
+  if (hudRenderCache.remainingTasksText !== nextRemainingText) {
+    hudRenderCache.remainingTasksText = nextRemainingText;
+    safeSetText(hudRemainingTasks, nextRemainingText);
+  }
+
+  const nextPctText = `${progressPct}%`;
+  if (hudRenderCache.progressPctText !== nextPctText) {
+    hudRenderCache.progressPctText = nextPctText;
+    safeSetText(hudProgressPercent, nextPctText);
+  }
+
+  if (hudRenderCache.progressBarPct !== progressPct) {
+    hudRenderCache.progressBarPct = progressPct;
+    if (hudProgressBarFill) {
+      hudProgressBarFill.style.width = `${progressPct}%`;
+    }
+    safeSetAttr(hudProgressBar, "aria-valuenow", String(progressPct));
+  }
+
+  if (hudRenderCache.progressComplete !== isLevelTasksComplete) {
+    hudRenderCache.progressComplete = isLevelTasksComplete;
+    safeToggleClass(hudProgressPanel, "hud-progress-panel--complete", isLevelTasksComplete);
   }
 
   const shouldHideDelta = scoreDeltaTimer <= 0 || isStart;
@@ -2289,32 +2334,83 @@ function drawCanvasProgressHeader() {
   ctx.font = "bold 14.5px Consolas, monospace";
   ctx.fillText(formatDigitalClock(timeLeft), 693, 33.5);
 
-  // Segmented Recovery Progress Bar
+  // Smooth Animated Level Recovery Progress Bar + Done / Remaining Counter (712..924)
+  const remainingSteps = Math.max(0, totalSteps - currentStepIndex);
+  const headerIsDone = remainingSteps === 0;
+  const animatedPct = Math.round(displayProgressRatio * 100);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = headerIsDone ? "#86efac" : "#e6f9ff";
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText(`DONE: ${currentStepIndex}/${totalSteps}`, 712, 23.5);
+
   ctx.textAlign = "right";
-  ctx.fillStyle = "#e6f4ff";
-  ctx.font = "bold 11px Consolas, monospace";
-  ctx.fillText(`STEP: ${currentStepIndex}/${totalSteps}`, 784, 33.5);
+  ctx.fillStyle = headerIsDone ? "#4ade80" : "#93c5fd";
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText(headerIsDone ? "LEVEL COMPLETE!" : `LEFT: ${remainingSteps}`, 924, 23.5);
 
-  const barStartX = 792;
-  const barY = 25;
-  const segmentGap = 4;
-  const totalBarWidth = 132;
-  const segmentWidth = (totalBarWidth - segmentGap * (totalSteps - 1)) / totalSteps;
+  const barStartX = 712;
+  const barY = 33;
+  const barWidth = 172;
+  const barHeight = 11;
 
-  for (let i = 0; i < totalSteps; i++) {
-    const segX = barStartX + i * (segmentWidth + segmentGap);
-    const isFilled = i < currentStepIndex;
+  drawRoundedPanel(
+    barStartX,
+    barY,
+    barWidth,
+    barHeight,
+    5,
+    "#020816",
+    headerIsDone ? "#4ade80" : "rgba(0, 212, 255, 0.48)",
+    null
+  );
 
-    ctx.fillStyle = isFilled ? "#22c55e" : "rgba(0, 212, 255, 0.14)";
-    ctx.strokeStyle = isFilled ? "#4ade80" : "rgba(0, 212, 255, 0.45)";
-    ctx.lineWidth = 1.2;
-    ctx.shadowColor = isFilled ? "#22c55e" : "transparent";
-    ctx.shadowBlur = isFilled ? 8 : 0;
-
-    addRoundedRectPath(segX, barY, segmentWidth, 16, 4);
+  if (displayProgressRatio > 0.005) {
+    const fillW = Math.max(8, (barWidth - 4) * displayProgressRatio);
+    const headerBarGrad = getCachedLinearGradient(
+      headerIsDone ? "headerBarDone" : "headerBarActive",
+      barStartX + 2,
+      0,
+      barStartX + barWidth - 2,
+      0,
+      headerIsDone
+        ? [
+            [0, "#16a34a"],
+            [1, "#4ade80"]
+          ]
+        : [
+            [0, "#1d8cf8"],
+            [1, "#00e5ff"]
+          ]
+    );
+    ctx.fillStyle = headerBarGrad;
+    addRoundedRectPath(barStartX + 2, barY + 2, fillW, barHeight - 4, 3.5);
     ctx.fill();
+
+    if (progressShimmerTimer > 0) {
+      const shimmerT = 1 - progressShimmerTimer / 0.8;
+      const sx = barStartX + 4 + Math.max(0, fillW - 6) * shimmerT;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+      ctx.beginPath();
+      ctx.arc(sx, barY + barHeight / 2, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = "rgba(3, 9, 22, 0.78)";
+  ctx.lineWidth = 1.2;
+  for (let s = 1; s < totalSteps; s++) {
+    const notchX = barStartX + 2 + ((barWidth - 4) * s) / totalSteps;
+    ctx.beginPath();
+    ctx.moveTo(notchX, barY + 2);
+    ctx.lineTo(notchX, barY + barHeight - 2);
     ctx.stroke();
   }
+
+  ctx.textAlign = "right";
+  ctx.fillStyle = headerIsDone ? "#86efac" : "#67e8f9";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText(`${animatedPct}%`, 924, 39);
 
   ctx.restore();
 }
@@ -2571,19 +2667,31 @@ function drawSystemStatusPanel() {
     ctx.stroke();
   }
 
+  // Completed vs Remaining task summary directly below smooth progress bar
+  ctx.textAlign = "left";
+  ctx.fillStyle = isRestored ? "#86efac" : "#bae6fd";
+  ctx.font = "bold 10px Consolas, monospace";
+  ctx.fillText(
+    isRestored
+      ? `COMPLETED: ${currentStepIndex}/${totalSteps} (ALL DONE!)`
+      : `DONE: ${currentStepIndex}/${totalSteps}   |   REMAINING: ${remainingErrors}`,
+    38,
+    241
+  );
+
   // Active Error / Diagnostic Log
   ctx.fillStyle = "#00d4ff";
   ctx.font = "bold 11.5px Consolas, monospace";
-  ctx.fillText("DIAGNOSTIC LOG", 38, 248);
+  ctx.fillText("DIAGNOSTIC LOG", 38, 258);
 
   ctx.textAlign = "right";
   ctx.fillStyle = isRestored ? "#22c55e" : "#ff5c77";
   ctx.font = "bold 10.5px Consolas, monospace";
-  ctx.fillText(isRestored ? "ALL CLEAR" : `ERRORS: ${remainingErrors}`, 266, 248);
+  ctx.fillText(isRestored ? "ALL CLEAR" : `ERRORS: ${remainingErrors}`, 266, 258);
   ctx.textAlign = "left";
 
   config.errors.forEach((err, index) => {
-    const rowY = 268 + index * 22;
+    const rowY = 276 + index * 20;
     const isResolved = index < currentStepIndex;
 
     ctx.fillStyle = isResolved ? "#22c55e" : "#ff5c77";
@@ -3333,15 +3441,15 @@ function drawEndOverlay() {
   const isGameOver = gameState === "gameover";
 
   let accentColor = "#00d4ff";
-  let badgeText = "STAGE 1 CLEAR // TUTORIAL COMPLETE";
-  let titleText = "LEVEL 1 VICTORY!";
-  let congratsText = "Congratulations! System repaired & Level 2 is now unlocked!";
+  let badgeText = "LEVEL 1 COMPLETED // LEVEL 2 UNLOCKED";
+  let titleText = "LEVEL 1 COMPLETED!";
+  let congratsText = "All 4 recovery tasks completed! System repaired — Level 2 is now unlocked!";
 
   if (isFinalVictory) {
     accentColor = "#00d4ff";
-    badgeText = "ALL LEVELS COMPLETE // MISSION ACCOMPLISHED";
+    badgeText = "LEVEL 2 COMPLETED // ALL RECOVERY LEVELS FINISHED";
     titleText = "SYSTEM RESTORED!";
-    congratsText = "Congratulations! Both recovery levels completed — core systems are online!";
+    congratsText = "Congratulations! Both levels completed — all recovery tasks are done!";
   } else if (isGameOver) {
     accentColor = "#ff4d6d";
     badgeText = `ALERT // LEVEL ${currentLevel} TIMER EXPIRED`;

@@ -25,7 +25,24 @@
           <span id="hudTimer" class="hud-timer__clock">--:--</span>
           <span id="hudTimerState" class="hud-timer__state hidden" aria-live="polite"></span>
         </div>
-        <span id="hudProgress" class="hud-pill">PROGRESS: 0/0</span>
+        <div id="hudProgressPanel" class="hud-pill hud-progress-panel" aria-live="polite">
+          <div class="hud-progress__row">
+            <span id="hudProgress" class="hud-progress__done">TASKS: 0/0</span>
+            <span id="hudRemainingTasks" class="hud-progress__remaining">LEFT: 0</span>
+            <span id="hudProgressPercent" class="hud-progress__pct">0%</span>
+          </div>
+          <div
+            id="hudProgressBar"
+            class="hud-progress__track"
+            role="progressbar"
+            aria-label="Current level recovery task progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          >
+            <div id="hudProgressBarFill" class="hud-progress__fill"></div>
+          </div>
+        </div>
       </div>
 
       <div class="hud-controls" role="group" aria-label="Game and Sound Controls">
