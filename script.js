@@ -113,7 +113,8 @@ const LEVEL2_NODE_SLOTS = [
 ];
 
 // Clickable modal button regions
-const modalSingleRect = { id: "modal-single", x: 385, y: 342, w: 190, h: 46 };
+const pauseResumeRect = { id: "pause-resume", x: 280, y: 342, w: 188, h: 46 };
+const pauseRestartRect = { id: "pause-restart", x: 492, y: 342, w: 188, h: 46 };
 const modalLeftRect = { id: "modal-left", x: 278, y: 386, w: 185, h: 42 };
 const modalRightRect = { id: "modal-right", x: 497, y: 386, w: 185, h: 42 };
 const modalTriLeftRect = { id: "modal-tri-left", x: 222, y: 386, w: 152, h: 42 };
@@ -234,6 +235,7 @@ let levelTransitionTimer = 0;
 let levelTransitionDuration = 0.9;
 let levelTransitionTitle = "";
 let endOverlayFade = 0;
+let pauseOverlayFade = 0;
 let lastCompletedStepName = "";
 let clickRipples = [];
 let floatingPopups = [];
@@ -751,6 +753,7 @@ function startLevel(levelNumber, keepScore = false) {
   levelTransitionDuration = levelNumber === 2 ? 0.95 : 0.55;
   levelTransitionTimer = levelTransitionDuration;
   endOverlayFade = 0;
+  pauseOverlayFade = 0;
   levelTransitionTitle =
     levelNumber === 2
       ? "LEVEL 2 // ADVANCED SYSTEM RECOVERY"
@@ -883,6 +886,7 @@ function returnToMainMenu() {
   activeMonitorAnim = "";
   activeMonitorAnimTimer = 0;
   levelTransitionTimer = 0;
+  pauseOverlayFade = 0;
   hazards = [];
 
   startScreen.classList.remove("hidden");
@@ -899,14 +903,16 @@ function returnToMainMenu() {
 function togglePause() {
   if (gameState === "playing") {
     gameState = "paused";
+    keysPressed = {};
     hoveredButtonId = null;
     stopMusicLoop();
     systemStatus.textContent = `STATUS: LEVEL ${currentLevel} PAUSED`;
-    footerHint.textContent = "GAME PAUSED - CLICK RESUME OR PRESS P TO CONTINUE";
+    footerHint.textContent = "PAUSED - CLICK RESUME, RESTART, OR PRESS P / ESC";
     syncHud();
     refreshCursorHover();
   } else if (gameState === "paused") {
     gameState = "playing";
+    keysPressed = {};
     lastFrameTime = null;
     hoveredButtonId = null;
     systemStatus.textContent =
@@ -915,8 +921,8 @@ function togglePause() {
         : "STATUS: LEVEL 1 // REPAIR TUTORIAL";
     footerHint.textContent =
       currentLevel === 2
-        ? "DODGE MOVING HAZARDS & CLICK STEPS IN ORDER (P TO PAUSE)"
-        : "FOLLOW THE REPAIR GUIDE & CLICK STEPS IN ORDER (P TO PAUSE)";
+        ? "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P"
+        : "MOVE: WASD/ARROWS/MOUSE | INTERACT: SPACE OR CLICK | PAUSE: P";
     syncHud();
     refreshCursorHover();
     startMusicLoop();
@@ -2372,42 +2378,98 @@ function drawFeedbackBanner() {
 }
 
 function drawPauseOverlay() {
+  const fade = Math.min(1, Math.max(0.02, pauseOverlayFade));
+  const slideY = (1 - fade) * 14;
+  const config = LEVEL_CONFIGS[currentLevel];
+
   ctx.save();
-  ctx.fillStyle = "rgba(2, 6, 16, 0.82)";
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = "rgba(2, 7, 20, 0.84)";
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-  ctx.restore();
+  ctx.translate(0, slideY);
 
-  drawRoundedPanel(250, 145, 460, 255, 12, "#081226", "#f59e0b", "rgba(245, 158, 11, 0.5)");
+  // Dark-navy & cyan cyber-tech pause modal
+  const cardGrad = ctx.createLinearGradient(240, 124, 240, 424);
+  cardGrad.addColorStop(0, "rgba(8, 22, 50, 0.97)");
+  cardGrad.addColorStop(1, "rgba(4, 10, 26, 0.98)");
+  drawRoundedPanel(240, 124, 480, 300, 12, cardGrad, "#00d4ff", "rgba(0, 212, 255, 0.45)");
 
-  ctx.save();
+  // Cyber corner tech brackets
+  ctx.strokeStyle = "#67e8f9";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(242, 144);
+  ctx.lineTo(242, 126);
+  ctx.lineTo(260, 126);
+  ctx.moveTo(700, 126);
+  ctx.lineTo(718, 126);
+  ctx.lineTo(718, 144);
+  ctx.moveTo(242, 404);
+  ctx.lineTo(242, 422);
+  ctx.lineTo(260, 422);
+  ctx.moveTo(700, 422);
+  ctx.lineTo(718, 422);
+  ctx.lineTo(718, 404);
+  ctx.stroke();
+
+  // Top status pill badge
+  drawRoundedPanel(340, 140, 280, 24, 12, "rgba(3, 10, 24, 0.9)", "rgba(0, 212, 255, 0.55)", null);
+
   ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#7dd3fc";
+  ctx.font = "bold 10.5px Consolas, monospace";
+  ctx.fillText("SYSTEM SUSPENDED // STANDBY", CANVAS_WIDTH / 2, 152.5);
 
-  ctx.fillStyle = "#fbbf24";
-  ctx.shadowColor = "#f59e0b";
-  ctx.shadowBlur = 14;
-  ctx.font = "bold 30px Consolas, monospace";
-  ctx.fillText("GAME PAUSED", CANVAS_WIDTH / 2, 206);
+  // Prominent PAUSED heading with cyan glow
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "#00d4ff";
+  ctx.shadowBlur = 16;
+  ctx.font = "bold 34px Consolas, monospace";
+  ctx.fillText("PAUSED", CANVAS_WIDTH / 2, 194);
 
   ctx.shadowBlur = 0;
-  ctx.fillStyle = "#cbd5e1";
-  ctx.font = "15px Consolas, monospace";
-  ctx.fillText("Countdown timer is paused.", CANVAS_WIDTH / 2, 248);
+  ctx.fillStyle = "#94b8db";
+  ctx.font = "13px Consolas, monospace";
+  ctx.fillText("Timer and recovery session frozen in place.", CANVAS_WIDTH / 2, 226);
+
+  // Compact dark navy session telemetry strip
+  drawRoundedPanel(272, 248, 416, 70, 8, "rgba(3, 9, 22, 0.92)", "rgba(0, 212, 255, 0.34)", null);
 
   ctx.fillStyle = "#00d4ff";
-  ctx.font = "bold 16px Consolas, monospace";
+  ctx.font = "bold 13.5px Consolas, monospace";
   ctx.fillText(
-    `LEVEL ${currentLevel}   |   SCORE: ${score}   |   TIME LEFT: ${formatDigitalClock(timeLeft)}`,
+    `LEVEL ${currentLevel}   |   SCORE: ${score}   |   TIME: ${formatDigitalClock(timeLeft)}`,
     CANVAS_WIDTH / 2,
-    290
+    272
   );
-  ctx.restore();
 
+  ctx.fillStyle = "#cbd5e1";
+  ctx.font = "12px Consolas, monospace";
+  ctx.fillText(
+    `RECOVERY PROGRESS: ${currentStepIndex} / ${config.steps.length} STEPS COMPLETED`,
+    CANVAS_WIDTH / 2,
+    298
+  );
+
+  // Interactive Resume & Restart buttons
   drawActionButton(
-    modalSingleRect,
+    pauseResumeRect,
     "Resume",
-    hoveredButtonId === modalSingleRect.id,
+    hoveredButtonId === pauseResumeRect.id,
     "#00d4ff"
   );
+  drawActionButton(
+    pauseRestartRect,
+    "Restart",
+    hoveredButtonId === pauseRestartRect.id,
+    "#7dd3fc"
+  );
+
+  ctx.fillStyle = "#64748b";
+  ctx.font = "10.5px Consolas, monospace";
+  ctx.fillText("Press P or ESC to resume", CANVAS_WIDTH / 2, 406);
+  ctx.restore();
 }
 
 function drawEndOverlay() {
@@ -3651,9 +3713,8 @@ function getButtonAtPosition(x, y) {
       }
     }
   } else if (gameState === "paused") {
-    if (isInsideRect(x, y, modalSingleRect)) {
-      return modalSingleRect;
-    }
+    if (isInsideRect(x, y, pauseResumeRect)) return pauseResumeRect;
+    if (isInsideRect(x, y, pauseRestartRect)) return pauseRestartRect;
   } else if (gameState === "completed" && currentLevel === 1) {
     if (isInsideRect(x, y, modalTriLeftRect)) return modalTriLeftRect;
     if (isInsideRect(x, y, modalTriMidRect)) return modalTriMidRect;
@@ -3671,6 +3732,12 @@ function getButtonAtPosition(x, y) {
 // =========================================
 function update(deltaTime) {
   animationTime += deltaTime;
+
+  if (gameState === "paused") {
+    pauseOverlayFade = Math.min(1, pauseOverlayFade + deltaTime * 5.2);
+  } else if (pauseOverlayFade > 0) {
+    pauseOverlayFade = Math.max(0, pauseOverlayFade - deltaTime * 5.8);
+  }
 
   if (
     (gameState === "completed" || gameState === "win" || gameState === "gameover") &&
@@ -3827,7 +3894,7 @@ function render(deltaTime) {
     drawPlayerInteractionIndicator();
   }
 
-  if (gameState === "paused") {
+  if (gameState === "paused" || (gameState === "playing" && pauseOverlayFade > 0.01)) {
     drawPauseOverlay();
   } else if (
     gameState === "completed" ||
@@ -3988,9 +4055,14 @@ canvas.addEventListener("click", (event) => {
     return;
   }
 
-  if (gameState === "paused" && hitButton.id === modalSingleRect.id) {
-    playButtonClickSound();
-    togglePause();
+  if (gameState === "paused") {
+    if (hitButton.id === pauseResumeRect.id) {
+      playButtonClickSound();
+      togglePause();
+    } else if (hitButton.id === pauseRestartRect.id) {
+      playButtonClickSound();
+      restartFullGame();
+    }
   } else if (gameState === "completed" && currentLevel === 1) {
     if (hitButton.id === modalTriLeftRect.id) {
       playButtonClickSound();
