@@ -19,16 +19,23 @@
 
       <div class="hud-metrics">
         <div class="metric-chip">
-          <span class="metric-label">INTEGRITY</span>
-          <span class="metric-value" id="hud-integrity">100%</span>
+          <span class="metric-label">SCORE</span>
+          <span class="metric-value" id="hud-score">0000</span>
         </div>
         <div class="metric-chip">
-          <span class="metric-label">NODES</span>
-          <span class="metric-value" id="hud-nodes">00 / 08</span>
+          <span class="metric-label">TIMER</span>
+          <span class="metric-value" id="hud-timer">00:00</span>
         </div>
         <div class="metric-chip">
-          <span class="metric-label">STATUS</span>
-          <span class="metric-value status-online" id="hud-status">STANDBY</span>
+          <span class="metric-label">SYSTEM STATUS</span>
+          <span class="metric-value status-badge status-damaged" id="hud-status">DAMAGED</span>
+        </div>
+        <div class="metric-chip progress-chip">
+          <span class="metric-label">RECOVERY</span>
+          <div class="progress-track" aria-label="Recovery Progress">
+            <div class="progress-fill" id="hud-progress-bar" style="width: 0%"></div>
+          </div>
+          <span class="metric-value" id="hud-progress-text">0%</span>
         </div>
       </div>
     </header>

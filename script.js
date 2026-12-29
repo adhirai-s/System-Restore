@@ -32,6 +32,8 @@ const gameState = {
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
+  score: 0,
+  timerSeconds: 0,
 };
 
 // DOM Elements
@@ -42,8 +44,38 @@ const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnSound = document.getElementById("btn-sound");
 const hudStatusEl = document.getElementById("hud-status");
-const hudNodesEl = document.getElementById("hud-nodes");
-const hudIntegrityEl = document.getElementById("hud-integrity");
+const hudScoreEl = document.getElementById("hud-score");
+const hudTimerEl = document.getElementById("hud-timer");
+const hudProgressBarEl = document.getElementById("hud-progress-bar");
+const hudProgressTextEl = document.getElementById("hud-progress-text");
+
+function updateHUD() {
+  hudScoreEl.textContent = String(gameState.score).padStart(4, "0");
+
+  const mins = Math.floor(gameState.timerSeconds / 60);
+  const secs = Math.floor(gameState.timerSeconds % 60);
+  hudTimerEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+  const total = interactiveObjects.length;
+  const pct = Math.round((gameState.restoredCount / total) * 100);
+  hudProgressBarEl.style.width = `${pct}%`;
+  hudProgressTextEl.textContent = `${pct}%`;
+
+  hudStatusEl.classList.remove("status-damaged", "status-recovering", "status-restored");
+  if (gameState.restoredCount >= total) {
+    hudStatusEl.textContent = "RESTORED";
+    hudStatusEl.classList.add("status-restored");
+    hudProgressBarEl.classList.add("complete");
+  } else if (gameState.restoredCount > 0) {
+    hudStatusEl.textContent = "RECOVERING";
+    hudStatusEl.classList.add("status-recovering");
+    hudProgressBarEl.classList.remove("complete");
+  } else {
+    hudStatusEl.textContent = "DAMAGED";
+    hudStatusEl.classList.add("status-damaged");
+    hudProgressBarEl.classList.remove("complete");
+  }
+}
 
 // Lightweight Web Audio synth for cyber UI & interaction feedback
 let audioCtx = null;
@@ -77,7 +109,7 @@ btnStart.addEventListener("click", () => {
   gameState.screen = "playing";
   mainMenuEl.classList.add("hidden");
   instructionsModalEl.classList.add("hidden");
-  hudStatusEl.textContent = "ONLINE";
+  updateHUD();
 });
 
 btnInstructions.addEventListener("click", () => {
@@ -125,6 +157,11 @@ const interactiveObjects = [
 
 function triggerRestorePulse() {
   if (gameState.screen !== "playing") return;
+
+  if (gameState.restoredCount < interactiveObjects.length) {
+    gameState.timerSeconds += dt;
+    updateHUD();
+  }
   player.pulseTimer = 0.35;
   playTone(720, 0.1, "triangle", 0.07);
 
@@ -134,17 +171,16 @@ function triggerRestorePulse() {
       if (dist <= 44) {
         obj.repaired = true;
         gameState.restoredCount += 1;
+        gameState.score += 250;
         playTone(920, 0.16, "sine", 0.1);
 
         if (gameState.restoredCount === 1) gameState.restoreStep = 2;
         if (gameState.restoredCount >= interactiveObjects.length) {
           gameState.restoreStep = 3;
-          hudStatusEl.textContent = "RESTORED";
+          gameState.score += 500;
         }
 
-        hudNodesEl.textContent = `0${gameState.restoredCount} / 0${interactiveObjects.length}`;
-        const integrity = Math.min(100, 40 + gameState.restoredCount * 20);
-        hudIntegrityEl.textContent = `${integrity}%`;
+        updateHUD();
         break;
       }
     }
@@ -195,6 +231,11 @@ function update(dt) {
   }
 
   if (gameState.screen !== "playing") return;
+
+  if (gameState.restoredCount < interactiveObjects.length) {
+    gameState.timerSeconds += dt;
+    updateHUD();
+  }
 
   let dx = 0;
   let dy = 0;
@@ -507,6 +548,11 @@ function drawInteractiveObjects() {
 
 function drawPlayerDrone() {
   if (gameState.screen !== "playing") return;
+
+  if (gameState.restoredCount < interactiveObjects.length) {
+    gameState.timerSeconds += dt;
+    updateHUD();
+  }
 
   ctx.save();
   ctx.translate(player.x, player.y);
