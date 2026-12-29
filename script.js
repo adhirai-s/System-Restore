@@ -193,6 +193,16 @@ function isPointInMonitor(x, y) {
 
 function repairNode(obj) {
   if (obj.repaired) return;
+
+  // In Level 2, require restoring nodes in sequence: OBJ-CPU -> OBJ-GPU -> OBJ-PWR
+  if (gameState.level >= 2) {
+    const expectedNode = interactiveObjects[gameState.restoredCount];
+    if (expectedNode && obj.id !== expectedNode.id) {
+      deductPoints(25);
+      return;
+    }
+  }
+
   obj.repaired = true;
   gameState.restoredCount += 1;
   gameState.score += 250;
@@ -790,6 +800,18 @@ function drawInteractiveObjects() {
     ctx.arc(obj.x, obj.y, obj.radius - 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Level 2 sequence target indicator
+    if (gameState.level >= 2 && !obj.repaired) {
+      const expected = interactiveObjects[gameState.restoredCount];
+      if (expected && expected.id === obj.id) {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = THEME.traceGlow;
+        ctx.font = `bold 9px ${THEME.font}`;
+        ctx.textAlign = "center";
+        ctx.fillText(`NEXT: ${obj.label}`, obj.x, obj.y + 24);
+      }
+    }
 
     // Interaction prompt when player is nearby
     if (isNear && gameState.screen === "playing") {
