@@ -17,6 +17,7 @@ const THEME = {
   grid: "rgba(14, 165, 233, 0.08)",
   trace: "rgba(14, 165, 233, 0.3)",
   traceGlow: "#00e5ff",
+  restored: "#22c55e",
   danger: "#ff3b5c",
   warning: "#f59e0b",
   nodeFill: "#081426",
@@ -29,6 +30,8 @@ const THEME = {
 const gameState = {
   screen: "menu", // "menu" | "playing"
   soundEnabled: true,
+  restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
+  restoredCount: 0,
 };
 
 // DOM Elements
@@ -39,8 +42,10 @@ const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnSound = document.getElementById("btn-sound");
 const hudStatusEl = document.getElementById("hud-status");
+const hudNodesEl = document.getElementById("hud-nodes");
+const hudIntegrityEl = document.getElementById("hud-integrity");
 
-// Lightweight Web Audio synth for cyber UI feedback
+// Lightweight Web Audio synth for cyber UI & interaction feedback
 let audioCtx = null;
 function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
   if (!gameState.soundEnabled) return;
@@ -102,8 +107,55 @@ const input = {
   keys: new Set(),
 };
 
+// Player Repair Drone sprite state
+const player = {
+  x: 240,
+  y: 270,
+  radius: 14,
+  speed: 220,
+  pulseTimer: 0,
+};
+
+// Interactive repairable objects placed near system components
+const interactiveObjects = [
+  { id: "OBJ-CPU", x: 205, y: 110, radius: 13, repaired: false, label: "CPU PATCH" },
+  { id: "OBJ-GPU", x: 755, y: 270, radius: 13, repaired: false, label: "GPU SYNC" },
+  { id: "OBJ-PWR", x: 205, y: 430, radius: 13, repaired: false, label: "PWR CELL" },
+];
+
+function triggerRestorePulse() {
+  if (gameState.screen !== "playing") return;
+  player.pulseTimer = 0.35;
+  playTone(720, 0.1, "triangle", 0.07);
+
+  for (const obj of interactiveObjects) {
+    if (!obj.repaired) {
+      const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
+      if (dist <= 44) {
+        obj.repaired = true;
+        gameState.restoredCount += 1;
+        playTone(920, 0.16, "sine", 0.1);
+
+        if (gameState.restoredCount === 1) gameState.restoreStep = 2;
+        if (gameState.restoredCount >= interactiveObjects.length) {
+          gameState.restoreStep = 3;
+          hudStatusEl.textContent = "RESTORED";
+        }
+
+        hudNodesEl.textContent = `0${gameState.restoredCount} / 0${interactiveObjects.length}`;
+        const integrity = Math.min(100, 40 + gameState.restoredCount * 20);
+        hudIntegrityEl.textContent = `${integrity}%`;
+        break;
+      }
+    }
+  }
+}
+
 window.addEventListener("keydown", (event) => {
   input.keys.add(event.code);
+  if (event.code === "Space" && !event.repeat) {
+    triggerRestorePulse();
+  }
 });
 
 window.addEventListener("keyup", (event) => {
@@ -124,12 +176,12 @@ const circuitTraces = [
 
 // System hardware components around the circuit board
 const systemComponents = [
-  { id: "CPU", label: "CPU CORE", x: 76, y: 78, w: 92, h: 62, status: "warn" },
-  { id: "RAM", label: "RAM BANK", x: 792, y: 78, w: 92, h: 62, status: "ok" },
-  { id: "IO", label: "I/O BUS", x: 76, y: 239, w: 92, h: 62, status: "ok" },
-  { id: "GPU", label: "GPU NODE", x: 792, y: 239, w: 92, h: 62, status: "warn" },
-  { id: "PWR", label: "POWER UNIT", x: 76, y: 400, w: 92, h: 62, status: "danger" },
-  { id: "BIOS", label: "BIOS CHIP", x: 792, y: 400, w: 92, h: 62, status: "ok" },
+  { id: "CPU", label: "CPU CORE", x: 76, y: 78, w: 92, h: 62, status: "warn", icon: "cpu" },
+  { id: "RAM", label: "RAM BANK", x: 792, y: 78, w: 92, h: 62, status: "ok", icon: "ram" },
+  { id: "IO", label: "I/O BUS", x: 76, y: 239, w: 92, h: 62, status: "ok", icon: "io" },
+  { id: "GPU", label: "GPU NODE", x: 792, y: 239, w: 92, h: 62, status: "warn", icon: "gpu" },
+  { id: "PWR", label: "POWER UNIT", x: 76, y: 400, w: 92, h: 62, status: "danger", icon: "pwr" },
+  { id: "BIOS", label: "BIOS CHIP", x: 792, y: 400, w: 92, h: 62, status: "ok", icon: "bios" },
 ];
 
 let elapsed = 0;
@@ -137,14 +189,38 @@ let lastTimestamp = 0;
 
 function update(dt) {
   elapsed += dt;
+
+  if (player.pulseTimer > 0) {
+    player.pulseTimer = Math.max(0, player.pulseTimer - dt);
+  }
+
+  if (gameState.screen !== "playing") return;
+
+  let dx = 0;
+  let dy = 0;
+  if (input.keys.has("KeyW") || input.keys.has("ArrowUp")) dy -= 1;
+  if (input.keys.has("KeyS") || input.keys.has("ArrowDown")) dy += 1;
+  if (input.keys.has("KeyA") || input.keys.has("ArrowLeft")) dx -= 1;
+  if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) dx += 1;
+
+  if (dx !== 0 || dy !== 0) {
+    const len = Math.hypot(dx, dy);
+    player.x += (dx / len) * player.speed * dt;
+    player.y += (dy / len) * player.speed * dt;
+
+    const minX = ARENA.x + player.radius + 6;
+    const maxX = ARENA.x + ARENA.width - player.radius - 6;
+    const minY = ARENA.y + player.radius + 6;
+    const maxY = ARENA.y + ARENA.height - player.radius - 6;
+    player.x = Math.max(minX, Math.min(maxX, player.x));
+    player.y = Math.max(minY, Math.min(maxY, player.y));
+  }
 }
 
 function drawArenaBoundary() {
-  // Arena fill
   ctx.fillStyle = THEME.arenaBg;
   ctx.fillRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
 
-  // Subtle grid clipped to arena
   ctx.save();
   ctx.beginPath();
   ctx.rect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
@@ -165,32 +241,26 @@ function drawArenaBoundary() {
   ctx.stroke();
   ctx.restore();
 
-  // Glowing arena border
   ctx.save();
   ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
   ctx.lineWidth = 2;
   ctx.strokeRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
 
-  // Corner brackets
   const b = 16;
   ctx.strokeStyle = THEME.traceGlow;
   ctx.lineWidth = 2.5;
   ctx.shadowColor = THEME.traceGlow;
   ctx.shadowBlur = 10;
   ctx.beginPath();
-  // Top-left
   ctx.moveTo(ARENA.x, ARENA.y + b);
   ctx.lineTo(ARENA.x, ARENA.y);
   ctx.lineTo(ARENA.x + b, ARENA.y);
-  // Top-right
   ctx.moveTo(ARENA.x + ARENA.width - b, ARENA.y);
   ctx.lineTo(ARENA.x + ARENA.width, ARENA.y);
   ctx.lineTo(ARENA.x + ARENA.width, ARENA.y + b);
-  // Bottom-left
   ctx.moveTo(ARENA.x, ARENA.y + ARENA.height - b);
   ctx.lineTo(ARENA.x, ARENA.y + ARENA.height);
   ctx.lineTo(ARENA.x + b, ARENA.y + ARENA.height);
-  // Bottom-right
   ctx.moveTo(ARENA.x + ARENA.width - b, ARENA.y + ARENA.height);
   ctx.lineTo(ARENA.x + ARENA.width, ARENA.y + ARENA.height);
   ctx.lineTo(ARENA.x + ARENA.width, ARENA.y + ARENA.height - b);
@@ -258,6 +328,53 @@ function drawCircuitTraces() {
   }
 }
 
+function drawComponentIcon(icon, cx, cy, color) {
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.5;
+
+  if (icon === "cpu") {
+    ctx.strokeRect(cx - 8, cy - 8, 16, 16);
+    ctx.fillRect(cx - 3, cy - 3, 6, 6);
+  } else if (icon === "ram") {
+    for (let i = -6; i <= 6; i += 6) {
+      ctx.fillRect(cx + i - 2, cy - 7, 4, 14);
+    }
+  } else if (icon === "io") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, cy - 3);
+    ctx.lineTo(cx + 9, cy - 3);
+    ctx.moveTo(cx - 9, cy + 3);
+    ctx.lineTo(cx + 9, cy + 3);
+    ctx.stroke();
+  } else if (icon === "gpu") {
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (icon === "pwr") {
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy - 8);
+    ctx.lineTo(cx - 4, cy + 1);
+    ctx.lineTo(cx + 1, cy + 1);
+    ctx.lineTo(cx - 2, cy + 8);
+    ctx.lineTo(cx + 5, cy - 1);
+    ctx.lineTo(cx, cy - 1);
+    ctx.closePath();
+    ctx.fill();
+  } else if (icon === "bios") {
+    ctx.strokeRect(cx - 7, cy - 6, 14, 12);
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 function drawSystemComponents() {
   for (const comp of systemComponents) {
     const statusColor =
@@ -269,7 +386,6 @@ function drawSystemComponents() {
 
     ctx.save();
 
-    // IC pins
     ctx.fillStyle = "rgba(14, 165, 233, 0.45)";
     for (let i = 0; i < 4; i++) {
       const py = comp.y + 12 + i * 12;
@@ -277,12 +393,14 @@ function drawSystemComponents() {
       ctx.fillRect(comp.x + comp.w, py, 5, 4);
     }
 
-    // Component body
     ctx.fillStyle = "#081426";
     ctx.strokeStyle = "rgba(14, 165, 233, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.fillRect(comp.x, comp.y, comp.w, comp.h);
     ctx.strokeRect(comp.x, comp.y, comp.w, comp.h);
+
+    // Component icon
+    drawComponentIcon(comp.icon, comp.x + comp.w / 2, comp.y + 22, statusColor);
 
     // Status LED
     const blink = comp.status === "danger" ? Math.sin(elapsed * 8) > 0 : true;
@@ -290,19 +408,139 @@ function drawSystemComponents() {
     ctx.shadowColor = statusColor;
     ctx.shadowBlur = blink ? 8 : 0;
     ctx.beginPath();
-    ctx.arc(comp.x + comp.w - 11, comp.y + 11, 3.5, 0, Math.PI * 2);
+    ctx.arc(comp.x + comp.w - 10, comp.y + 10, 3, 0, Math.PI * 2);
     ctx.fill();
 
     // Label
     ctx.shadowBlur = 0;
     ctx.fillStyle = THEME.textPrimary;
-    ctx.font = `bold 11px ${THEME.font}`;
+    ctx.font = `bold 10px ${THEME.font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(comp.label, comp.x + comp.w / 2, comp.y + comp.h / 2 + 4);
+    ctx.fillText(comp.label, comp.x + comp.w / 2, comp.y + comp.h - 12);
 
     ctx.restore();
   }
+}
+
+function drawRestoreStepIndicator() {
+  const steps = ["1. SCAN", "2. PATCH", "3. REBOOT"];
+  const startX = GAME_WIDTH / 2 - 150;
+  const y = 52;
+
+  ctx.save();
+  for (let i = 0; i < steps.length; i++) {
+    const stepNum = i + 1;
+    const x = startX + i * 110;
+    const isDone = gameState.restoreStep > stepNum;
+    const isActive = gameState.restoreStep === stepNum;
+
+    const color = isDone
+      ? THEME.restored
+      : isActive
+      ? THEME.traceGlow
+      : THEME.textMuted;
+
+    ctx.fillStyle = "rgba(8, 16, 29, 0.9)";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = isActive ? 2 : 1;
+    ctx.fillRect(x, y - 12, 92, 22);
+    ctx.strokeRect(x, y - 12, 92, 22);
+
+    ctx.fillStyle = color;
+    ctx.font = `bold 10px ${THEME.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(steps[i], x + 46, y - 1);
+  }
+  ctx.restore();
+}
+
+function drawInteractiveObjects() {
+  for (const obj of interactiveObjects) {
+    const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
+    const isNear = dist <= 44 && !obj.repaired;
+    const color = obj.repaired ? THEME.restored : THEME.warning;
+
+    ctx.save();
+
+    // Pulsing outer ring
+    const pulse = 1 + Math.sin(elapsed * 5) * 0.15;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = obj.repaired ? 0.5 : 0.85;
+    ctx.beginPath();
+    ctx.arc(obj.x, obj.y, obj.radius * pulse + 4, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Core diamond/orb
+    ctx.globalAlpha = 1;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = obj.repaired ? THEME.restored : "#0b192e";
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(obj.x, obj.y, obj.radius - 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Interaction prompt when player is nearby
+    if (isNear && gameState.screen === "playing") {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(5, 11, 20, 0.9)";
+      ctx.strokeStyle = THEME.traceGlow;
+      ctx.lineWidth = 1;
+      ctx.fillRect(obj.x - 42, obj.y - 34, 84, 16);
+      ctx.strokeRect(obj.x - 42, obj.y - 34, 84, 16);
+
+      ctx.fillStyle = THEME.traceGlow;
+      ctx.font = `bold 9px ${THEME.font}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("[SPACE] PATCH", obj.x, obj.y - 26);
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawPlayerDrone() {
+  if (gameState.screen !== "playing") return;
+
+  ctx.save();
+  ctx.translate(player.x, player.y);
+
+  // Restore pulse wave effect
+  if (player.pulseTimer > 0) {
+    const progress = 1 - player.pulseTimer / 0.35;
+    ctx.strokeStyle = THEME.traceGlow;
+    ctx.globalAlpha = 1 - progress;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.radius + progress * 34, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // Drone outer ring
+  ctx.shadowColor = THEME.traceGlow;
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = "#0a192f";
+  ctx.strokeStyle = THEME.traceGlow;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Drone inner core
+  ctx.fillStyle = THEME.traceGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
 }
 
 function drawDamagedMonitor() {
@@ -312,12 +550,13 @@ function drawDamagedMonitor() {
   const monH = 140;
   const x = cx - monW / 2;
   const y = cy - monH / 2 - 8;
+  const isRestored = gameState.restoredCount >= interactiveObjects.length;
 
   ctx.save();
 
   // Monitor stand & base
   ctx.fillStyle = "#0b192e";
-  ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
+  ctx.strokeStyle = isRestored ? THEME.restored : "rgba(0, 229, 255, 0.45)";
   ctx.lineWidth = 1.5;
   ctx.fillRect(cx - 16, y + monH, 32, 22);
   ctx.strokeRect(cx - 16, y + monH, 32, 22);
@@ -325,10 +564,10 @@ function drawDamagedMonitor() {
   ctx.strokeRect(cx - 48, y + monH + 22, 96, 10);
 
   // Outer monitor casing
-  ctx.shadowColor = "rgba(0, 229, 255, 0.25)";
+  ctx.shadowColor = isRestored ? "rgba(34, 197, 94, 0.35)" : "rgba(0, 229, 255, 0.25)";
   ctx.shadowBlur = 18;
   ctx.fillStyle = "#091528";
-  ctx.strokeStyle = THEME.traceGlow;
+  ctx.strokeStyle = isRestored ? THEME.restored : THEME.traceGlow;
   ctx.lineWidth = 2;
   ctx.fillRect(x, y, monW, monH);
   ctx.strokeRect(x, y, monW, monH);
@@ -343,47 +582,57 @@ function drawDamagedMonitor() {
   ctx.shadowBlur = 0;
   ctx.fillStyle = "#040913";
   ctx.fillRect(sx, sy, sw, sh);
-  ctx.strokeStyle = "rgba(14, 165, 233, 0.4)";
+  ctx.strokeStyle = isRestored ? "rgba(34, 197, 94, 0.5)" : "rgba(14, 165, 233, 0.4)";
   ctx.lineWidth = 1;
   ctx.strokeRect(sx, sy, sw, sh);
 
-  // Flickering glitch bars on damaged screen
-  const flicker = Math.sin(elapsed * 14) > 0.75;
-  if (flicker) {
-    ctx.fillStyle = "rgba(255, 59, 92, 0.16)";
-    ctx.fillRect(sx + 6, sy + 24, sw - 12, 8);
-    ctx.fillStyle = "rgba(0, 229, 255, 0.14)";
-    ctx.fillRect(sx + 18, sy + 64, sw - 36, 5);
+  if (!isRestored) {
+    const flicker = Math.sin(elapsed * 14) > 0.75;
+    if (flicker) {
+      ctx.fillStyle = "rgba(255, 59, 92, 0.16)";
+      ctx.fillRect(sx + 6, sy + 24, sw - 12, 8);
+      ctx.fillStyle = "rgba(0, 229, 255, 0.14)";
+      ctx.fillRect(sx + 18, sy + 64, sw - 36, 5);
+    }
+
+    // Cracked glass fracture lines
+    ctx.strokeStyle = THEME.danger;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = THEME.danger;
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.moveTo(sx + sw * 0.65, sy + 6);
+    ctx.lineTo(sx + sw * 0.52, sy + 38);
+    ctx.lineTo(sx + sw * 0.6, sy + 62);
+    ctx.lineTo(sx + sw * 0.42, sy + sh - 8);
+    ctx.moveTo(sx + sw * 0.52, sy + 38);
+    ctx.lineTo(sx + sw * 0.3, sy + 52);
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = flicker ? THEME.danger : THEME.warning;
+    ctx.font = `bold 12px ${THEME.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("CORE DAMAGED", cx, sy + sh / 2 - 8);
+
+    ctx.fillStyle = THEME.textAccent;
+    ctx.font = `10px ${THEME.font}`;
+    ctx.fillText("RESTORE REQUIRED", cx, sy + sh / 2 + 12);
+  } else {
+    ctx.fillStyle = THEME.restored;
+    ctx.font = `bold 13px ${THEME.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SYSTEM RESTORED", cx, sy + sh / 2 - 8);
+
+    ctx.fillStyle = THEME.textPrimary;
+    ctx.font = `10px ${THEME.font}`;
+    ctx.fillText("ALL NODES ONLINE", cx, sy + sh / 2 + 12);
   }
 
-  // Cracked glass fracture lines
-  ctx.strokeStyle = THEME.danger;
-  ctx.lineWidth = 1.5;
-  ctx.shadowColor = THEME.danger;
-  ctx.shadowBlur = 6;
-  ctx.beginPath();
-  ctx.moveTo(sx + sw * 0.65, sy + 6);
-  ctx.lineTo(sx + sw * 0.52, sy + 38);
-  ctx.lineTo(sx + sw * 0.6, sy + 62);
-  ctx.lineTo(sx + sw * 0.42, sy + sh - 8);
-  ctx.moveTo(sx + sw * 0.52, sy + 38);
-  ctx.lineTo(sx + sw * 0.3, sy + 52);
-  ctx.stroke();
-
-  // Monitor status text
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = flicker ? THEME.danger : THEME.warning;
-  ctx.font = `bold 12px ${THEME.font}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("CORE DAMAGED", cx, sy + sh / 2 - 8);
-
-  ctx.fillStyle = THEME.textAccent;
-  ctx.font = `10px ${THEME.font}`;
-  ctx.fillText("RESTORE REQUIRED", cx, sy + sh / 2 + 12);
-
   // Power LED on monitor bezel
-  ctx.fillStyle = THEME.danger;
+  ctx.fillStyle = isRestored ? THEME.restored : THEME.danger;
   ctx.beginPath();
   ctx.arc(x + monW - 16, y + monH - 8, 3, 0, Math.PI * 2);
   ctx.fill();
@@ -398,7 +647,10 @@ function render() {
   drawArenaBoundary();
   drawCircuitTraces();
   drawSystemComponents();
+  drawRestoreStepIndicator();
   drawDamagedMonitor();
+  drawInteractiveObjects();
+  drawPlayerDrone();
 }
 
 function gameLoop(timestamp) {
