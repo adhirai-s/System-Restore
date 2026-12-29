@@ -176,10 +176,9 @@ btnStart.addEventListener("click", () => {
   gameState.screen = "playing";
   mainMenuEl.classList.add("hidden");
   instructionsModalEl.classList.add("hidden");
+  startBackgroundMusic();
   updateHUD();
-}
-
-function deductPoints(amount = 25) {);
+});
 
 btnInstructions.addEventListener("click", () => {
   playTone(520, 0.08, "sine", 0.08);
@@ -301,8 +300,6 @@ function repairNode(obj) {
   updateHUD();
 }
 
-function deductPoints(amount = 25) {
-
 // Level 2 moving obstacles & pulsing hazard zones
 const movingObstacles = [
   { x: 320, y: 165, vx: 130, vy: 0, minX: 250, maxX: 710, radius: 13 },
@@ -344,8 +341,6 @@ function deductPoints(amount = 25) {
   playTone(220, 0.12, "sawtooth", 0.06);
   updateHUD();
 }
-
-function deductPoints(amount = 25) {
 
 function interactWithMonitor() {
   if (gameState.screen !== "playing") return;
