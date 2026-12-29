@@ -27,14 +27,16 @@ const THEME = {
   font: "JetBrains Mono, Consolas, monospace",
 };
 
+const INITIAL_TIME = 60;
+
 const gameState = {
-  screen: "menu", // "menu" | "playing" | "restored"
+  screen: "menu", // "menu" | "playing" | "restored" | "lost"
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
   displayProgress: 0, // Smoothly animated 0..100
   score: 0,
-  timerSeconds: 0,
+  timeRemaining: INITIAL_TIME,
 };
 
 // DOM Elements
@@ -53,9 +55,10 @@ const hudProgressTextEl = document.getElementById("hud-progress-text");
 function updateHUD() {
   hudScoreEl.textContent = String(gameState.score).padStart(4, "0");
 
-  const mins = Math.floor(gameState.timerSeconds / 60);
-  const secs = Math.floor(gameState.timerSeconds % 60);
+  const mins = Math.floor(gameState.timeRemaining / 60);
+  const secs = Math.ceil(gameState.timeRemaining % 60) % 60;
   hudTimerEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  hudTimerEl.style.color = gameState.timeRemaining <= 10 ? THEME.danger : "";
 
   const total = interactiveObjects.length;
   const pct = Math.round((gameState.restoredCount / total) * 100);
@@ -63,7 +66,11 @@ function updateHUD() {
   hudProgressTextEl.textContent = `${pct}%`;
 
   hudStatusEl.classList.remove("status-damaged", "status-recovering", "status-restored");
-  if (gameState.restoredCount >= total) {
+  if (gameState.screen === "lost") {
+    hudStatusEl.textContent = "FAILED";
+    hudStatusEl.classList.add("status-damaged");
+    hudProgressBarEl.classList.remove("complete");
+  } else if (gameState.restoredCount >= total) {
     hudStatusEl.textContent = "RESTORED";
     hudStatusEl.classList.add("status-restored");
     hudProgressBarEl.classList.add("complete");
@@ -339,7 +346,11 @@ function update(dt) {
   if (gameState.screen !== "playing") return;
 
   if (gameState.restoredCount < interactiveObjects.length) {
-    gameState.timerSeconds += dt;
+    gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
+    if (gameState.timeRemaining <= 0) {
+      gameState.screen = "lost";
+      playTone(160, 0.35, "sawtooth", 0.12);
+    }
     updateHUD();
   }
 
@@ -709,7 +720,11 @@ function drawPlayerDrone() {
   if (gameState.screen !== "playing") return;
 
   if (gameState.restoredCount < interactiveObjects.length) {
-    gameState.timerSeconds += dt;
+    gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
+    if (gameState.timeRemaining <= 0) {
+      gameState.screen = "lost";
+      playTone(160, 0.35, "sawtooth", 0.12);
+    }
     updateHUD();
   }
 
@@ -845,6 +860,33 @@ function drawDamagedMonitor() {
   ctx.restore();
 }
 
+function drawEndOverlay() {
+  if (gameState.screen !== "lost" && gameState.screen !== "restored") return;
+
+  const isLost = gameState.screen === "lost";
+  const accent = isLost ? THEME.danger : THEME.restored;
+  const title = isLost ? "SYSTEM FAILURE" : "SYSTEM RESTORED";
+  const subtitle = isLost ? "TIME EXPIRED // CORE LOST" : `FINAL SCORE: ${gameState.score}`;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(4, 7, 13, 0.78)";
+  ctx.fillRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
+
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 18;
+  ctx.fillStyle = accent;
+  ctx.font = `bold 32px ${THEME.font}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 14);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = THEME.textPrimary;
+  ctx.font = `14px ${THEME.font}`;
+  ctx.fillText(subtitle, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 20);
+  ctx.restore();
+}
+
 function render() {
   ctx.fillStyle = THEME.bg;
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
@@ -856,6 +898,7 @@ function render() {
   drawDamagedMonitor();
   drawInteractiveObjects();
   drawPlayerDrone();
+  drawEndOverlay();
 }
 
 function gameLoop(timestamp) {
