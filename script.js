@@ -27,10 +27,11 @@ const THEME = {
   font: "JetBrains Mono, Consolas, monospace",
 };
 
-const INITIAL_TIME = 60;
+const INITIAL_TIME = 90;
 
 const gameState = {
   screen: "menu", // "menu" | "playing" | "restored" | "lost"
+  level: 1,
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
@@ -118,7 +119,9 @@ btnStart.addEventListener("click", () => {
   mainMenuEl.classList.add("hidden");
   instructionsModalEl.classList.add("hidden");
   updateHUD();
-});
+}
+
+function deductPoints(amount = 25) {);
 
 btnInstructions.addEventListener("click", () => {
   playTone(520, 0.08, "sine", 0.08);
@@ -194,10 +197,35 @@ function repairNode(obj) {
 }
 
 function deductPoints(amount = 25) {
+
+function startLevel(levelNum) {
+  gameState.level = levelNum;
+  gameState.screen = "playing";
+  gameState.restoreStep = 1;
+  gameState.restoredCount = 0;
+  gameState.displayProgress = 0;
+  gameState.timeRemaining = levelNum === 1 ? 90 : 60;
+
+  player.x = 240;
+  player.y = 270;
+  player.targetX = null;
+  player.targetY = null;
+  player.pendingNode = null;
+
+  for (const obj of interactiveObjects) {
+    obj.repaired = false;
+  }
+
+  updateHUD();
+}
+
+function deductPoints(amount = 25) {
   gameState.score = Math.max(0, gameState.score - amount);
   playTone(220, 0.12, "sawtooth", 0.06);
   updateHUD();
 }
+
+function deductPoints(amount = 25) {
 
 function interactWithMonitor() {
   if (gameState.screen !== "playing") return;
@@ -860,6 +888,31 @@ function drawDamagedMonitor() {
   ctx.restore();
 }
 
+function drawTutorialHint() {
+  if (gameState.screen !== "playing" || gameState.level !== 1) return;
+
+  const hints = [
+    "TUTORIAL (LVL 1): Move with WASD/Arrows or Click a node, then press SPACE to patch [CPU PATCH].",
+    "GREAT! Next, move to [GPU SYNC] on the right and press SPACE (or Click it).",
+    "ALMOST THERE! Patch [PWR CELL] at the bottom-left to complete Level 1.",
+  ];
+  const text = hints[Math.min(gameState.restoredCount, hints.length - 1)];
+
+  ctx.save();
+  ctx.fillStyle = "rgba(4, 9, 18, 0.9)";
+  ctx.strokeStyle = "rgba(0, 229, 255, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.fillRect(ARENA.x + 24, ARENA.y + ARENA.height - 34, ARENA.width - 48, 24);
+  ctx.strokeRect(ARENA.x + 24, ARENA.y + ARENA.height - 34, ARENA.width - 48, 24);
+
+  ctx.fillStyle = THEME.traceGlow;
+  ctx.font = `bold 11px ${THEME.font}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, GAME_WIDTH / 2, ARENA.y + ARENA.height - 22);
+  ctx.restore();
+}
+
 function drawEndOverlay() {
   if (gameState.screen !== "lost" && gameState.screen !== "restored") return;
 
@@ -898,6 +951,7 @@ function render() {
   drawDamagedMonitor();
   drawInteractiveObjects();
   drawPlayerDrone();
+  drawTutorialHint();
   drawEndOverlay();
 }
 
