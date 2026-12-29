@@ -19,15 +19,26 @@
 
       <div class="hud-metrics">
         <div class="metric-chip">
+          <span class="metric-label">LVL</span>
+          <span class="metric-value" id="hud-level">1/2</span>
+        </div>
+        <div class="metric-chip">
           <span class="metric-label">SCORE</span>
           <span class="metric-value" id="hud-score">0000</span>
         </div>
         <div class="metric-chip">
           <span class="metric-label">TIMER</span>
-          <span class="metric-value" id="hud-timer">00:00</span>
+          <span class="metric-value" id="hud-timer">01:30</span>
+        </div>
+        <div class="metric-chip progress-chip">
+          <span class="metric-label">INTEGRITY</span>
+          <div class="progress-track integrity-track" aria-label="Core Integrity">
+            <div class="progress-fill integrity-fill" id="hud-integrity-bar" style="width: 100%"></div>
+          </div>
+          <span class="metric-value" id="hud-integrity-text">100%</span>
         </div>
         <div class="metric-chip">
-          <span class="metric-label">SYSTEM STATUS</span>
+          <span class="metric-label">STATUS</span>
           <span class="metric-value status-badge status-damaged" id="hud-status">DAMAGED</span>
         </div>
         <div class="metric-chip progress-chip">
@@ -37,6 +48,9 @@
           </div>
           <span class="metric-value" id="hud-progress-text">0%</span>
         </div>
+        <button id="btn-hud-restart" class="cyber-btn hud-action-btn" type="button" title="Restart Current Level">
+          <span class="btn-text">RESTART</span>
+        </button>
         <button id="btn-hud-mute" class="cyber-btn hud-mute-btn" type="button" aria-pressed="true" title="Toggle Sound">
           <span class="btn-text">SOUND: ON</span>
         </button>
@@ -88,15 +102,33 @@
             <h2 class="modal-title">INSTRUCTIONS</h2>
 
             <ul class="instructions-list">
-              <li><kbd>WASD</kbd> / <kbd>ARROWS</kbd> — Navigate the cyber-grid</li>
-              <li><kbd>SPACE</kbd> — Emit restore pulse at damaged nodes</li>
-              <li>Avoid corrupted sectors to preserve Core Integrity</li>
-              <li>Repair all system nodes to complete recovery</li>
+              <li><kbd>WASD</kbd> / <kbd>ARROWS</kbd> or <kbd>CLICK</kbd> — Navigate the cyber-grid</li>
+              <li><kbd>SPACE</kbd> / <kbd>ENTER</kbd> or <kbd>CLICK</kbd> a node — Open diagnostic restore steps</li>
+              <li><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> or <kbd>CLICK</kbd> — Pick the correct restore step (read the diagnostic!)</li>
+              <li><strong>Level 1:</strong> Guided tutorial with target beacon &amp; highlighted step hint</li>
+              <li><strong>Level 2:</strong> Restore in sequence (<code>CPU → GPU → PWR → RAM</code>) while avoiding drones &amp; surge zones</li>
+              <li>Keep <strong>Core Integrity</strong> above 0% and finish before the timer expires</li>
             </ul>
 
             <button id="btn-close-instructions" class="cyber-btn cyber-btn-primary" type="button">
               <span class="btn-glow"></span>
               <span class="btn-text">BACK TO MENU</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Restore Step Diagnostic Modal -->
+        <section id="step-picker-modal" class="menu-overlay hidden" aria-label="Restore Step Selection">
+          <div class="menu-card step-picker-card">
+            <div class="menu-badge" id="step-picker-badge">NODE DIAGNOSTIC</div>
+            <h2 class="modal-title" id="step-picker-title">CPU PATCH</h2>
+            <p class="step-diagnostic" id="step-picker-diagnostic">
+              Corrupted instruction table detected.
+            </p>
+            <div class="step-options" id="step-picker-options"></div>
+            <p class="step-feedback hidden" id="step-picker-feedback"></p>
+            <button id="btn-cancel-step" class="cyber-btn step-cancel-btn" type="button">
+              <span class="btn-text">CANCEL [ESC]</span>
             </button>
           </div>
         </section>
@@ -133,7 +165,7 @@
           <div class="menu-card">
             <div class="menu-badge">CRITICAL FAILURE</div>
             <h2 class="modal-title">GAME OVER</h2>
-            <p class="menu-description">
+            <p class="menu-description" id="gameover-subtitle">
               Timer expired before system restoration could be completed.
             </p>
 
@@ -158,8 +190,8 @@
     </main>
 
     <footer class="telemetry-bar">
-      <span>INPUT: <kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE &nbsp;|&nbsp; <kbd>SPACE</kbd> PULSE</span>
-      <span>SYS.BUILD // v0.1.0-CYBER</span>
+      <span>INPUT: <kbd>WASD</kbd> / <kbd>ARROWS</kbd> / <kbd>CLICK</kbd> MOVE &nbsp;|&nbsp; <kbd>SPACE</kbd> DIAGNOSE &nbsp;|&nbsp; <kbd>1-3</kbd> SELECT STEP</span>
+      <span>SYS.BUILD // v1.0.0-CYBER</span>
     </footer>
   </div>
 

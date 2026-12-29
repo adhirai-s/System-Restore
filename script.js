@@ -28,22 +28,194 @@ const THEME = {
 };
 
 const INITIAL_TIME = 90;
+const LEVEL_2_TIME = 60;
+const MAX_INTEGRITY = 100;
+const INTEGRITY_HIT_STEP = 20;
 
 const gameState = {
   screen: "menu", // "menu" | "playing" | "restored" | "lost"
   level: 1,
   level2Unlocked: false,
+  levelStartScore: 0,
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
   displayProgress: 0, // Smoothly animated 0..100
   score: 0,
+  integrity: MAX_INTEGRITY,
   timeRemaining: INITIAL_TIME,
+  lossReason: "timeout", // "timeout" | "integrity"
+  activePickerNode: null,
+  activePickerOptions: [],
+};
+
+// Floating feedback toast on canvas
+const statusToast = {
+  text: "",
+  color: THEME.traceGlow,
+  timer: 0,
+};
+
+// Player Repair Drone sprite state
+const player = {
+  x: 240,
+  y: 270,
+  radius: 14,
+  speed: 220,
+  pulseTimer: 0,
+  targetX: null,
+  targetY: null,
+  pendingNode: null,
+};
+
+// All repairable system nodes (Level 1 uses the first 3; Level 2 adds RAM SYNC)
+const ALL_NODES = [
+  {
+    id: "OBJ-CPU",
+    compId: "CPU",
+    order: 1,
+    minLevel: 1,
+    x: 205,
+    y: 110,
+    radius: 13,
+    repaired: false,
+    label: "CPU PATCH",
+    shortLabel: "CPU",
+    locationHint: "top-left",
+    diagnostic: "Corrupted instruction table detected in CPU microcode.",
+    steps: [
+      { label: "FLUSH CACHE", correct: false },
+      { label: "PATCH MICROCODE", correct: true },
+      { label: "OVERCLOCK CORE", correct: false },
+    ],
+  },
+  {
+    id: "OBJ-GPU",
+    compId: "GPU",
+    order: 2,
+    minLevel: 1,
+    x: 755,
+    y: 270,
+    radius: 13,
+    repaired: false,
+    label: "GPU SYNC",
+    shortLabel: "GPU",
+    locationHint: "right side",
+    diagnostic: "Frame timing desynced across VRAM shader lanes.",
+    steps: [
+      { label: "DROP SHADERS", correct: false },
+      { label: "BYPASS VRAM", correct: false },
+      { label: "RESYNC PIPELINE", correct: true },
+    ],
+  },
+  {
+    id: "OBJ-PWR",
+    compId: "PWR",
+    order: 3,
+    minLevel: 1,
+    x: 205,
+    y: 430,
+    radius: 13,
+    repaired: false,
+    label: "PWR CELL",
+    shortLabel: "PWR",
+    locationHint: "bottom-left",
+    diagnostic: "Voltage spike destabilizing the primary core power bus.",
+    steps: [
+      { label: "STABILIZE VOLTAGE", correct: true },
+      { label: "DRAIN CAPACITOR", correct: false },
+      { label: "SHORT RELAY", correct: false },
+    ],
+  },
+  {
+    id: "OBJ-RAM",
+    compId: "RAM",
+    order: 4,
+    minLevel: 2,
+    x: 755,
+    y: 110,
+    radius: 13,
+    repaired: false,
+    label: "RAM SYNC",
+    shortLabel: "RAM",
+    locationHint: "top-right",
+    diagnostic: "Fragmented heap pointers detected in RAM bank.",
+    steps: [
+      { label: "DISABLE PARITY", correct: false },
+      { label: "WIPE VOLATILE BUS", correct: false },
+      { label: "REBUILD PAGE TABLE", correct: true },
+    ],
+  },
+];
+
+let interactiveObjects = ALL_NODES.filter((n) => n.minLevel <= 1);
+
+// Level 2 moving obstacles & pulsing hazard zones (lower drone cleared below monitor stand)
+const movingObstacles = [
+  { x: 320, y: 162, vx: 130, vy: 0, minX: 250, maxX: 710, radius: 13 },
+  { x: 640, y: 396, vx: -130, vy: 0, minX: 250, maxX: 710, radius: 13 },
+];
+
+const hazardZones = [
+  { x: 205, y: 110, radius: 34, phase: 0 },
+  { x: 755, y: 270, radius: 34, phase: Math.PI * 0.5 },
+  { x: 205, y: 430, radius: 34, phase: Math.PI },
+  { x: 755, y: 110, radius: 34, phase: Math.PI * 1.5 },
+];
+
+// Central monitor collision rectangle (matches drawDamagedMonitor)
+const MONITOR_RECT = {
+  x: GAME_WIDTH / 2 - 100,
+  y: GAME_HEIGHT / 2 - 78,
+  w: 200,
+  h: 140,
+};
+
+// Visual polish state: screen shake, floating score popups, particle bursts
+let shakeTimer = 0;
+let shakeIntensity = 0;
+const floatingTexts = [];
+const particles = [];
+
+let damageCooldown = 0;
+
+// Circuit board traces connecting surrounding components to the central monitor
+const circuitTraces = [
+  { points: [[130, 110], [250, 110], [310, 170], [390, 170]], pulseOffset: 0.1 },
+  { points: [[830, 110], [710, 110], [650, 170], [570, 170]], pulseOffset: 0.55 },
+  { points: [[130, 430], [250, 430], [310, 370], [390, 370]], pulseOffset: 0.3 },
+  { points: [[830, 430], [710, 430], [650, 370], [570, 370]], pulseOffset: 0.8 },
+  { points: [[130, 270], [260, 270], [320, 270], [390, 270]], pulseOffset: 0.2 },
+  { points: [[830, 270], [700, 270], [640, 270], [570, 270]], pulseOffset: 0.65 },
+  { points: [[480, 72], [480, 150]], pulseOffset: 0.4 },
+  { points: [[480, 468], [480, 372]], pulseOffset: 0.9 },
+];
+
+// System hardware components around the circuit board
+const systemComponents = [
+  { id: "CPU", label: "CPU CORE", x: 76, y: 78, w: 92, h: 62, baseStatus: "warn", status: "warn", icon: "cpu" },
+  { id: "RAM", label: "RAM BANK", x: 792, y: 78, w: 92, h: 62, baseStatus: "ok", status: "ok", icon: "ram" },
+  { id: "IO", label: "I/O BUS", x: 76, y: 239, w: 92, h: 62, baseStatus: "ok", status: "ok", icon: "io" },
+  { id: "GPU", label: "GPU NODE", x: 792, y: 239, w: 92, h: 62, baseStatus: "warn", status: "warn", icon: "gpu" },
+  { id: "PWR", label: "POWER UNIT", x: 76, y: 400, w: 92, h: 62, baseStatus: "danger", status: "danger", icon: "pwr" },
+  { id: "BIOS", label: "BIOS CHIP", x: 792, y: 400, w: 92, h: 62, baseStatus: "ok", status: "ok", icon: "bios" },
+];
+
+const input = {
+  keys: new Set(),
+  mouse: { x: 0, y: 0, hoveredTarget: null },
 };
 
 // DOM Elements
 const mainMenuEl = document.getElementById("main-menu");
 const instructionsModalEl = document.getElementById("instructions-modal");
+const stepPickerModalEl = document.getElementById("step-picker-modal");
+const stepPickerBadgeEl = document.getElementById("step-picker-badge");
+const stepPickerTitleEl = document.getElementById("step-picker-title");
+const stepPickerDiagnosticEl = document.getElementById("step-picker-diagnostic");
+const stepPickerOptionsEl = document.getElementById("step-picker-options");
+const stepPickerFeedbackEl = document.getElementById("step-picker-feedback");
+const btnCancelStep = document.getElementById("btn-cancel-step");
 const levelCompleteModalEl = document.getElementById("level-complete-modal");
 const completeTitleEl = document.getElementById("complete-title");
 const completeSubtitleEl = document.getElementById("complete-subtitle");
@@ -51,26 +223,112 @@ const completeScoreEl = document.getElementById("complete-score");
 const completeRecoveryEl = document.getElementById("complete-recovery");
 const btnContinue = document.getElementById("btn-continue");
 const gameOverModalEl = document.getElementById("game-over-modal");
+const gameOverSubtitleEl = document.getElementById("gameover-subtitle");
 const gameOverScoreEl = document.getElementById("gameover-score");
 const btnRestart = document.getElementById("btn-restart");
+const btnHudRestart = document.getElementById("btn-hud-restart");
 const btnHudMute = document.getElementById("btn-hud-mute");
 const btnStart = document.getElementById("btn-start");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
 const btnSound = document.getElementById("btn-sound");
+const hudLevelEl = document.getElementById("hud-level");
 const hudStatusEl = document.getElementById("hud-status");
 const hudScoreEl = document.getElementById("hud-score");
 const hudTimerEl = document.getElementById("hud-timer");
+const hudIntegrityBarEl = document.getElementById("hud-integrity-bar");
+const hudIntegrityTextEl = document.getElementById("hud-integrity-text");
 const hudProgressBarEl = document.getElementById("hud-progress-bar");
 const hudProgressTextEl = document.getElementById("hud-progress-text");
 
-function updateHUD() {
-  hudScoreEl.textContent = String(gameState.score).padStart(4, "0");
+function showToast(text, color = THEME.traceGlow, duration = 2.0) {
+  statusToast.text = text;
+  statusToast.color = color;
+  statusToast.timer = duration;
+}
 
-  const mins = Math.floor(gameState.timeRemaining / 60);
-  const secs = Math.ceil(gameState.timeRemaining % 60) % 60;
+function spawnFloatingText(x, y, text, color) {
+  floatingTexts.push({ x, y, text, color, life: 1.0, maxLife: 1.0, vy: -34 });
+}
+
+function spawnParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const speed = 45 + Math.random() * 95;
+    particles.push({
+      x,
+      y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      radius: 2 + Math.random() * 2.5,
+      color,
+      life: 0.45 + Math.random() * 0.35,
+      maxLife: 0.8,
+    });
+  }
+}
+
+function triggerShake(intensity = 6, duration = 0.25) {
+  shakeIntensity = Math.max(shakeIntensity, intensity);
+  shakeTimer = Math.max(shakeTimer, duration);
+}
+
+function resolveCircleRectCollision(circle, rect) {
+  const closestX = Math.max(rect.x, Math.min(circle.x, rect.x + rect.w));
+  const closestY = Math.max(rect.y, Math.min(circle.y, rect.y + rect.h));
+  const dx = circle.x - closestX;
+  const dy = circle.y - closestY;
+  const distSq = dx * dx + dy * dy;
+
+  if (distSq >= circle.radius * circle.radius) return;
+
+  const dist = Math.sqrt(distSq);
+  if (dist > 0.0001) {
+    const push = circle.radius - dist;
+    circle.x += (dx / dist) * push;
+    circle.y += (dy / dist) * push;
+  } else {
+    // Fallback if center is strictly inside the rect: push out nearest edge
+    const leftDist = Math.abs(circle.x - rect.x);
+    const rightDist = Math.abs(rect.x + rect.w - circle.x);
+    const topDist = Math.abs(circle.y - rect.y);
+    const bottomDist = Math.abs(rect.y + rect.h - circle.y);
+    const minDist = Math.min(leftDist, rightDist, topDist, bottomDist);
+    if (minDist === leftDist) circle.x = rect.x - circle.radius;
+    else if (minDist === rightDist) circle.x = rect.x + rect.w + circle.radius;
+    else if (minDist === topDist) circle.y = rect.y - circle.radius;
+    else circle.y = rect.y + rect.h + circle.radius;
+  }
+}
+
+function getNextTargetNode() {
+  return interactiveObjects.find((obj) => !obj.repaired) || null;
+}
+
+function getOrderString() {
+  return interactiveObjects.map((obj) => obj.shortLabel).join(" → ");
+}
+
+function updateHUD() {
+  hudLevelEl.textContent = `${gameState.level}/2`;
+  hudScoreEl.textContent = String(gameState.score).padStart(4, "0");
+  btnHudRestart.disabled = gameState.screen === "menu";
+
+  const totalSecs = Math.max(0, Math.ceil(gameState.timeRemaining));
+  const mins = Math.floor(totalSecs / 60);
+  const secs = totalSecs % 60;
   hudTimerEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   hudTimerEl.style.color = gameState.timeRemaining <= 10 ? THEME.danger : "";
+
+  const integrityPct = Math.max(0, Math.min(100, Math.round(gameState.integrity)));
+  hudIntegrityBarEl.style.width = `${integrityPct}%`;
+  hudIntegrityTextEl.textContent = `${integrityPct}%`;
+  hudIntegrityBarEl.classList.remove("warn", "critical");
+  if (integrityPct <= 20) {
+    hudIntegrityBarEl.classList.add("critical");
+  } else if (integrityPct <= 40) {
+    hudIntegrityBarEl.classList.add("warn");
+  }
 
   const total = interactiveObjects.length;
   const pct = Math.round((gameState.restoredCount / total) * 100);
@@ -170,16 +428,290 @@ function syncSoundUI() {
   btnHudMute.querySelector(".btn-text").textContent = label;
 }
 
-// Menu Interactions
-btnStart.addEventListener("click", () => {
-  playTone(660, 0.12, "triangle", 0.1);
-  gameState.screen = "playing";
-  mainMenuEl.classList.add("hidden");
-  instructionsModalEl.classList.add("hidden");
+function toggleSound() {
+  gameState.soundEnabled = !gameState.soundEnabled;
+  syncSoundUI();
+  if (gameState.soundEnabled) {
+    playTone(580, 0.09, "sine", 0.08);
+    if (gameState.screen === "playing") startBackgroundMusic();
+  } else {
+    stopBackgroundMusic();
+  }
+}
+
+function closeStepPicker(grantGrace = false) {
+  gameState.activePickerNode = null;
+  gameState.activePickerOptions = [];
+  if (gameState.screen === "playing" && gameState.restoredCount < interactiveObjects.length) {
+    gameState.restoreStep = 1;
+  }
+  stepPickerModalEl.classList.add("hidden");
+  stepPickerFeedbackEl.classList.add("hidden");
+  stepPickerFeedbackEl.textContent = "";
+  if (grantGrace && gameState.level >= 2) {
+    damageCooldown = Math.max(damageCooldown, 0.6);
+  }
+}
+
+function triggerGameOver(reason) {
+  gameState.screen = "lost";
+  gameState.lossReason = reason;
+  closeStepPicker(false);
+  stopBackgroundMusic();
+  playAlertSound();
+
+  gameOverSubtitleEl.textContent =
+    reason === "integrity"
+      ? "Core Integrity depleted before system restoration could be completed."
+      : "Timer expired before system restoration could be completed.";
+  gameOverScoreEl.textContent = String(gameState.score).padStart(4, "0");
+  gameOverModalEl.classList.remove("hidden");
   updateHUD();
 }
 
-function deductPoints(amount = 25) {);
+function applyIntegrityDamage(integrityLoss, scorePenalty, message, fxX = player.x, fxY = player.y) {
+  gameState.score = Math.max(0, gameState.score - scorePenalty);
+  gameState.integrity = Math.max(0, gameState.integrity - integrityLoss);
+  playAlertSound();
+  triggerShake(6, 0.25);
+  spawnParticles(fxX, fxY, THEME.danger, 12);
+  spawnFloatingText(fxX, fxY - 18, `-${integrityLoss}%`, THEME.danger);
+  if (scorePenalty > 0) {
+    spawnFloatingText(fxX + 18, fxY - 4, `-${scorePenalty}`, THEME.warning);
+  }
+  if (message) {
+    showToast(message, THEME.danger, 2.0);
+  }
+  updateHUD();
+
+  if (gameState.integrity <= 0) {
+    triggerGameOver("integrity");
+  }
+}
+
+function deductPoints(amount = 25, message = "", fxX = player.x, fxY = player.y) {
+  gameState.score = Math.max(0, gameState.score - amount);
+  playAlertSound();
+  spawnFloatingText(fxX, fxY - 16, `-${amount}`, THEME.warning);
+  if (message) {
+    showToast(message, THEME.warning, 2.0);
+  }
+  updateHUD();
+}
+
+function startLevel(levelNum) {
+  gameState.level = levelNum;
+  gameState.levelStartScore = gameState.score;
+  gameState.screen = "playing";
+  gameState.restoreStep = 1;
+  gameState.restoredCount = 0;
+  gameState.displayProgress = 0;
+  gameState.integrity = MAX_INTEGRITY;
+  gameState.lossReason = "timeout";
+  gameState.timeRemaining = levelNum === 1 ? INITIAL_TIME : LEVEL_2_TIME;
+  damageCooldown = 0;
+  shakeTimer = 0;
+  shakeIntensity = 0;
+  statusToast.timer = 0;
+  floatingTexts.length = 0;
+  particles.length = 0;
+
+  interactiveObjects = ALL_NODES.filter((n) => n.minLevel <= levelNum);
+
+  player.x = 240;
+  player.y = 270;
+  player.pulseTimer = 0;
+  player.targetX = null;
+  player.targetY = null;
+  player.pendingNode = null;
+
+  movingObstacles[0].x = 320;
+  movingObstacles[0].vx = 130;
+  movingObstacles[1].x = 640;
+  movingObstacles[1].vx = -130;
+
+  for (const obj of ALL_NODES) {
+    obj.repaired = false;
+  }
+
+  for (const comp of systemComponents) {
+    comp.status = levelNum >= 2 && comp.id === "RAM" ? "warn" : comp.baseStatus;
+  }
+
+  closeStepPicker(false);
+  mainMenuEl.classList.add("hidden");
+  instructionsModalEl.classList.add("hidden");
+  levelCompleteModalEl.classList.add("hidden");
+  gameOverModalEl.classList.add("hidden");
+
+  if (levelNum === 2) {
+    showToast(`LVL 2: RESTORE IN ORDER — ${getOrderString()}`, THEME.traceGlow, 2.8);
+  } else {
+    showToast("LVL 1 TUTORIAL: Follow the cyan beacon to CPU PATCH", THEME.traceGlow, 2.8);
+  }
+
+  startBackgroundMusic();
+  updateHUD();
+}
+
+function shuffleArray(items) {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function openStepPicker(obj) {
+  if (gameState.screen !== "playing" || obj.repaired) return;
+
+  // Enforce strict order in Level 2: CPU -> GPU -> PWR -> RAM
+  if (gameState.level >= 2) {
+    const expectedNode = getNextTargetNode();
+    if (expectedNode && obj.id !== expectedNode.id) {
+      deductPoints(25, `WRONG ORDER — Restore ${expectedNode.label} first!`, obj.x, obj.y);
+      return;
+    }
+  }
+
+  // Clear pending movement so drone stays put
+  player.targetX = null;
+  player.targetY = null;
+  player.pendingNode = null;
+  input.keys.clear();
+
+  gameState.activePickerNode = obj;
+  gameState.restoreStep = 2; // 2. PATCH
+  const options = gameState.level >= 2 ? shuffleArray(obj.steps) : obj.steps.slice();
+  gameState.activePickerOptions = options;
+
+  stepPickerBadgeEl.textContent =
+    gameState.level === 1 ? `TUTORIAL DIAGNOSTIC // STEP ${obj.order}` : `SYSTEM DIAGNOSTIC // STEP ${obj.order}`;
+  stepPickerTitleEl.textContent = obj.label;
+  stepPickerDiagnosticEl.textContent = `DIAGNOSTIC: ${obj.diagnostic}`;
+  stepPickerFeedbackEl.classList.add("hidden");
+  stepPickerFeedbackEl.textContent = "";
+
+  stepPickerOptionsEl.innerHTML = "";
+  options.forEach((opt, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cyber-btn step-option-btn";
+    btn.dataset.index = String(idx);
+
+    const left = document.createElement("span");
+    left.className = "step-option-left";
+    const keySpan = document.createElement("span");
+    keySpan.className = "step-key";
+    keySpan.textContent = String(idx + 1);
+    const labelSpan = document.createElement("span");
+    labelSpan.textContent = opt.label;
+    left.appendChild(keySpan);
+    left.appendChild(labelSpan);
+    btn.appendChild(left);
+
+    if (gameState.level === 1 && opt.correct) {
+      const hintTag = document.createElement("span");
+      hintTag.className = "step-hint-tag";
+      hintTag.textContent = "RECOMMENDED";
+      btn.appendChild(hintTag);
+    }
+
+    btn.addEventListener("click", () => selectRestoreStep(idx));
+    stepPickerOptionsEl.appendChild(btn);
+  });
+
+  playTone(640, 0.08, "triangle", 0.07);
+  stepPickerModalEl.classList.remove("hidden");
+}
+
+function selectRestoreStep(optionIndex) {
+  const obj = gameState.activePickerNode;
+  const opt = gameState.activePickerOptions[optionIndex];
+  if (!obj || !opt || gameState.screen !== "playing") return;
+
+  const buttons = stepPickerOptionsEl.querySelectorAll(".step-option-btn");
+  const clickedBtn = buttons[optionIndex];
+  if (clickedBtn && clickedBtn.disabled) return;
+
+  if (opt.correct) {
+    if (clickedBtn) clickedBtn.classList.add("correct");
+    closeStepPicker(true);
+    completeNodeRepair(obj);
+  } else {
+    if (clickedBtn) {
+      clickedBtn.classList.add("wrong");
+      clickedBtn.disabled = true;
+    }
+    stepPickerFeedbackEl.textContent = `INVALID STEP (${opt.label}) — -${INTEGRITY_HIT_STEP}% Integrity, -25 Score.`;
+    stepPickerFeedbackEl.classList.remove("hidden");
+    applyIntegrityDamage(INTEGRITY_HIT_STEP, 25, `INVALID STEP! -${INTEGRITY_HIT_STEP}% INTEGRITY`);
+  }
+}
+
+function completeNodeRepair(obj) {
+  if (obj.repaired) return;
+
+  obj.repaired = true;
+  gameState.restoredCount += 1;
+  gameState.score += 250;
+  player.pulseTimer = 0.35;
+  spawnParticles(obj.x, obj.y, THEME.restored, 18);
+  spawnFloatingText(obj.x, obj.y - 18, "+250", THEME.restored);
+
+  // Update matching hardware component card LED to green/restored
+  const comp = systemComponents.find((c) => c.id === obj.compId);
+  if (comp) {
+    comp.status = "restored";
+  }
+
+  if (gameState.restoredCount >= interactiveObjects.length) {
+    gameState.restoreStep = 3; // 3. REBOOT
+    const timeBonus = Math.round(gameState.timeRemaining) * 10;
+    gameState.score += 500 + timeBonus;
+    gameState.screen = "restored";
+    stopBackgroundMusic();
+    if (gameState.level === 1) {
+      gameState.level2Unlocked = true;
+    }
+    playRestoreSuccessSound();
+    spawnParticles(GAME_WIDTH / 2, GAME_HEIGHT / 2, THEME.restored, 28);
+    spawnFloatingText(GAME_WIDTH / 2, GAME_HEIGHT / 2 - 40, `+${500 + timeBonus}`, THEME.restored);
+
+    completeTitleEl.textContent =
+      gameState.level === 1 ? "LEVEL 1 COMPLETED" : "SYSTEM RESTORED!";
+    completeSubtitleEl.textContent =
+      gameState.level === 1
+        ? `Core stabilized (+${timeBonus} time bonus). Level 2 is now unlocked.`
+        : `Victory! All sectors restored (+${timeBonus} time bonus).`;
+    completeScoreEl.textContent = String(gameState.score).padStart(4, "0");
+    completeRecoveryEl.textContent = "100%";
+    btnContinue.querySelector(".btn-text").textContent =
+      gameState.level === 1 ? "CONTINUE TO LEVEL 2" : "RESTART GAME";
+    levelCompleteModalEl.classList.remove("hidden");
+  } else {
+    gameState.restoreStep = 1; // Back to 1. SCAN for the next node
+    playTone(920, 0.16, "sine", 0.1);
+    const next = getNextTargetNode();
+    showToast(
+      next
+        ? `+250 ${obj.label} ONLINE — Next: ${next.label}`
+        : `+250 ${obj.label} ONLINE`,
+      THEME.restored,
+      2.2
+    );
+  }
+
+  updateHUD();
+}
+
+// Menu & HUD Interactions
+btnStart.addEventListener("click", () => {
+  playTone(660, 0.12, "triangle", 0.1);
+  gameState.score = 0;
+  startLevel(1);
+});
 
 btnInstructions.addEventListener("click", () => {
   playTone(520, 0.08, "sine", 0.08);
@@ -193,10 +725,14 @@ btnCloseInstructions.addEventListener("click", () => {
   mainMenuEl.classList.remove("hidden");
 });
 
+btnCancelStep.addEventListener("click", () => {
+  playTone(420, 0.07, "sine", 0.06);
+  closeStepPicker(true);
+});
+
 btnContinue.addEventListener("click", () => {
   if (!gameState.level2Unlocked) return;
   playTone(660, 0.12, "triangle", 0.1);
-  levelCompleteModalEl.classList.add("hidden");
   if (gameState.level === 1) {
     startLevel(2);
   } else {
@@ -207,41 +743,19 @@ btnContinue.addEventListener("click", () => {
 
 btnRestart.addEventListener("click", () => {
   playTone(660, 0.12, "triangle", 0.1);
-  gameOverModalEl.classList.add("hidden");
   gameState.score = 0;
   startLevel(1);
 });
 
-function toggleSound() {
-  gameState.soundEnabled = !gameState.soundEnabled;
-  syncSoundUI();
-  if (gameState.soundEnabled) {
-    playTone(580, 0.09, "sine", 0.08);
-    if (gameState.screen === "playing") startBackgroundMusic();
-  } else {
-    stopBackgroundMusic();
-  }
-}
+btnHudRestart.addEventListener("click", () => {
+  playTone(600, 0.1, "triangle", 0.09);
+  if (gameState.screen === "menu") return;
+  gameState.score = gameState.levelStartScore;
+  startLevel(gameState.level);
+});
 
 btnSound.addEventListener("click", toggleSound);
 btnHudMute.addEventListener("click", toggleSound);
-
-const input = {
-  keys: new Set(),
-  mouse: { x: 0, y: 0, hoveredTarget: null },
-};
-
-// Player Repair Drone sprite state
-const player = {
-  x: 240,
-  y: 270,
-  radius: 14,
-  speed: 220,
-  pulseTimer: 0,
-  targetX: null,
-  targetY: null,
-  pendingNode: null,
-};
 
 function getCanvasCoords(event) {
   const rect = canvas.getBoundingClientRect();
@@ -257,137 +771,45 @@ function isPointInMonitor(x, y) {
   return x >= cx - 100 && x <= cx + 100 && y >= cy - 78 && y <= cy + 62;
 }
 
-function repairNode(obj) {
-  if (obj.repaired) return;
-
-  // In Level 2, require restoring nodes in sequence: OBJ-CPU -> OBJ-GPU -> OBJ-PWR
-  if (gameState.level >= 2) {
-    const expectedNode = interactiveObjects[gameState.restoredCount];
-    if (expectedNode && obj.id !== expectedNode.id) {
-      deductPoints(25);
-      return;
-    }
-  }
-
-  obj.repaired = true;
-  gameState.restoredCount += 1;
-  gameState.score += 250;
-  player.pulseTimer = 0.35;
-  playTone(920, 0.16, "sine", 0.1);
-
-  if (gameState.restoredCount === 1) gameState.restoreStep = 2;
-  if (gameState.restoredCount >= interactiveObjects.length) {
-    gameState.restoreStep = 3;
-    gameState.score += 500;
-    gameState.screen = "restored";
-    if (gameState.level === 1) {
-      gameState.level2Unlocked = true;
-    }
-    playTone(1040, 0.25, "triangle", 0.12);
-
-    completeTitleEl.textContent =
-      gameState.level === 1 ? "LEVEL 1 COMPLETED" : "SYSTEM RESTORED!";
-    completeSubtitleEl.textContent =
-      gameState.level === 1
-        ? "System core stabilized. Level 2 is now unlocked."
-        : "Victory! All system sectors have been successfully restored.";
-    completeScoreEl.textContent = String(gameState.score).padStart(4, "0");
-    completeRecoveryEl.textContent = "100%";
-    btnContinue.querySelector(".btn-text").textContent =
-      gameState.level === 1 ? "CONTINUE TO LEVEL 2" : "RESTART GAME";
-    levelCompleteModalEl.classList.remove("hidden");
-  }
-
-  updateHUD();
-}
-
-function deductPoints(amount = 25) {
-
-// Level 2 moving obstacles & pulsing hazard zones
-const movingObstacles = [
-  { x: 320, y: 165, vx: 130, vy: 0, minX: 250, maxX: 710, radius: 13 },
-  { x: 640, y: 375, vx: -130, vy: 0, minX: 250, maxX: 710, radius: 13 },
-];
-
-const hazardZones = [
-  { x: 205, y: 110, radius: 34, phase: 0 },
-  { x: 755, y: 270, radius: 34, phase: Math.PI * 0.66 },
-  { x: 205, y: 430, radius: 34, phase: Math.PI * 1.33 },
-];
-
-let damageCooldown = 0;
-
-function startLevel(levelNum) {
-  gameState.level = levelNum;
-  gameState.screen = "playing";
-  gameState.restoreStep = 1;
-  gameState.restoredCount = 0;
-  gameState.displayProgress = 0;
-  gameState.timeRemaining = levelNum === 1 ? 90 : 60;
-  damageCooldown = 0;
-
-  player.x = 240;
-  player.y = 270;
-  player.targetX = null;
-  player.targetY = null;
-  player.pendingNode = null;
-
-  for (const obj of interactiveObjects) {
-    obj.repaired = false;
-  }
-
-  updateHUD();
-}
-
-function deductPoints(amount = 25) {
-  gameState.score = Math.max(0, gameState.score - amount);
-  playTone(220, 0.12, "sawtooth", 0.06);
-  updateHUD();
-}
-
-function deductPoints(amount = 25) {
-
 function interactWithMonitor() {
   if (gameState.screen !== "playing") return;
   player.pulseTimer = 0.35;
   if (gameState.restoredCount >= interactiveObjects.length) {
-    playTone(1040, 0.2, "triangle", 0.12);
+    playRestoreSuccessSound();
   } else {
-    deductPoints(25);
+    playTone(480, 0.08, "sine", 0.06);
+    showToast(
+      `Restore all ${interactiveObjects.length} nodes first (${gameState.restoredCount}/${interactiveObjects.length} done)`,
+      THEME.traceGlow,
+      2.0
+    );
   }
 }
 
-// Interactive repairable objects placed near system components
-const interactiveObjects = [
-  { id: "OBJ-CPU", x: 205, y: 110, radius: 13, repaired: false, label: "CPU PATCH" },
-  { id: "OBJ-GPU", x: 755, y: 270, radius: 13, repaired: false, label: "GPU SYNC" },
-  { id: "OBJ-PWR", x: 205, y: 430, radius: 13, repaired: false, label: "PWR CELL" },
-];
-
 function triggerRestorePulse() {
-  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
-  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
-
-  if (gameState.screen !== "playing") return;
+  if (gameState.screen !== "playing" || gameState.activePickerNode) return;
   player.pulseTimer = 0.35;
-  playTone(720, 0.1, "triangle", 0.07);
 
   for (const obj of interactiveObjects) {
     if (!obj.repaired) {
       const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
       if (dist <= 44) {
-        repairNode(obj);
+        openStepPicker(obj);
         return;
       }
     }
   }
 
-  if (isPointInMonitor(player.x, player.y) || Math.hypot(player.x - GAME_WIDTH / 2, player.y - GAME_HEIGHT / 2) <= 125) {
+  if (
+    isPointInMonitor(player.x, player.y) ||
+    Math.hypot(player.x - GAME_WIDTH / 2, player.y - GAME_HEIGHT / 2) <= 125
+  ) {
     interactWithMonitor();
     return;
   }
 
-  deductPoints(25);
+  playTone(500, 0.06, "sine", 0.05);
+  showToast("Move closer to a damaged node to diagnose", THEME.traceGlow, 1.5);
 }
 
 canvas.addEventListener("mousemove", (event) => {
@@ -397,7 +819,7 @@ canvas.addEventListener("mousemove", (event) => {
 
   let hovered = null;
   for (const obj of interactiveObjects) {
-    if (!obj.repaired && Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 8) {
+    if (!obj.repaired && Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 10) {
       hovered = obj.id;
       break;
     }
@@ -411,20 +833,17 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 canvas.addEventListener("click", (event) => {
-  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
-  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
-
-  if (gameState.screen !== "playing") return;
+  if (gameState.screen !== "playing" || gameState.activePickerNode) return;
   const pos = getCanvasCoords(event);
 
   for (const obj of interactiveObjects) {
-    if (Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 10) {
+    if (Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 12) {
       if (obj.repaired) {
-        deductPoints(25);
+        showToast(`${obj.label} is already restored`, THEME.restored, 1.5);
         return;
       }
       if (Math.hypot(player.x - obj.x, player.y - obj.y) <= 44) {
-        repairNode(obj);
+        openStepPicker(obj);
       } else {
         player.targetX = obj.x;
         player.targetY = obj.y;
@@ -446,6 +865,30 @@ canvas.addEventListener("click", (event) => {
 });
 
 window.addEventListener("keydown", (event) => {
+  if (gameState.activePickerNode) {
+    if (event.code === "Escape") {
+      event.preventDefault();
+      closeStepPicker(true);
+    } else if (event.code === "Digit1" || event.code === "Numpad1") {
+      event.preventDefault();
+      selectRestoreStep(0);
+    } else if (event.code === "Digit2" || event.code === "Numpad2") {
+      event.preventDefault();
+      selectRestoreStep(1);
+    } else if (event.code === "Digit3" || event.code === "Numpad3") {
+      event.preventDefault();
+      selectRestoreStep(2);
+    }
+    return;
+  }
+
+  if (
+    ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.code) ||
+    (event.code === "Space" && gameState.screen === "playing")
+  ) {
+    event.preventDefault();
+  }
+
   input.keys.add(event.code);
   if ((event.code === "Space" || event.code === "Enter") && !event.repeat) {
     triggerRestorePulse();
@@ -455,28 +898,6 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("keyup", (event) => {
   input.keys.delete(event.code);
 });
-
-// Circuit board traces connecting surrounding components to the central monitor
-const circuitTraces = [
-  { points: [[130, 110], [250, 110], [310, 170], [390, 170]], pulseOffset: 0.1 },
-  { points: [[830, 110], [710, 110], [650, 170], [570, 170]], pulseOffset: 0.55 },
-  { points: [[130, 430], [250, 430], [310, 370], [390, 370]], pulseOffset: 0.3 },
-  { points: [[830, 430], [710, 430], [650, 370], [570, 370]], pulseOffset: 0.8 },
-  { points: [[130, 270], [260, 270], [320, 270], [390, 270]], pulseOffset: 0.2 },
-  { points: [[830, 270], [700, 270], [640, 270], [570, 270]], pulseOffset: 0.65 },
-  { points: [[480, 72], [480, 150]], pulseOffset: 0.4 },
-  { points: [[480, 468], [480, 372]], pulseOffset: 0.9 },
-];
-
-// System hardware components around the circuit board
-const systemComponents = [
-  { id: "CPU", label: "CPU CORE", x: 76, y: 78, w: 92, h: 62, status: "warn", icon: "cpu" },
-  { id: "RAM", label: "RAM BANK", x: 792, y: 78, w: 92, h: 62, status: "ok", icon: "ram" },
-  { id: "IO", label: "I/O BUS", x: 76, y: 239, w: 92, h: 62, status: "ok", icon: "io" },
-  { id: "GPU", label: "GPU NODE", x: 792, y: 239, w: 92, h: 62, status: "warn", icon: "gpu" },
-  { id: "PWR", label: "POWER UNIT", x: 76, y: 400, w: 92, h: 62, status: "danger", icon: "pwr" },
-  { id: "BIOS", label: "BIOS CHIP", x: 792, y: 400, w: 92, h: 62, status: "ok", icon: "bios" },
-];
 
 let elapsed = 0;
 let lastTimestamp = 0;
@@ -488,21 +909,50 @@ function update(dt) {
     player.pulseTimer = Math.max(0, player.pulseTimer - dt);
   }
 
+  if (statusToast.timer > 0) {
+    statusToast.timer = Math.max(0, statusToast.timer - dt);
+  }
+
+  if (shakeTimer > 0) {
+    shakeTimer = Math.max(0, shakeTimer - dt);
+    if (shakeTimer <= 0) shakeIntensity = 0;
+  }
+
+  // Update floating popups & particle bursts even during win/loss transition
+  for (let i = floatingTexts.length - 1; i >= 0; i--) {
+    const ft = floatingTexts[i];
+    ft.y += ft.vy * dt;
+    ft.life -= dt;
+    if (ft.life <= 0) floatingTexts.splice(i, 1);
+  }
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vx *= Math.pow(0.25, dt);
+    p.vy *= Math.pow(0.25, dt);
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
   const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
   gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
 
   if (gameState.screen !== "playing") return;
 
-  if (gameState.restoredCount < interactiveObjects.length) {
+  // Countdown timer keeps running in Level 2 during diagnostics, pauses in Level 1 tutorial
+  const timerPaused = gameState.activePickerNode && gameState.level === 1;
+  if (!timerPaused && gameState.restoredCount < interactiveObjects.length) {
     gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
     if (gameState.timeRemaining <= 0) {
-      gameState.screen = "lost";
-      playTone(160, 0.35, "sawtooth", 0.12);
-      gameOverScoreEl.textContent = String(gameState.score).padStart(4, "0");
-      gameOverModalEl.classList.remove("hidden");
+      triggerGameOver("timeout");
+      return;
     }
     updateHUD();
   }
+
+  // Pause movement & hazard hits while player is reading the Restore Step Picker
+  if (gameState.activePickerNode) return;
 
   if (damageCooldown > 0) {
     damageCooldown = Math.max(0, damageCooldown - dt);
@@ -516,17 +966,26 @@ function update(dt) {
         obs.vx *= -1;
         obs.x = Math.max(obs.minX, Math.min(obs.maxX, obs.x));
       }
-      if (damageCooldown <= 0 && Math.hypot(player.x - obs.x, player.y - obs.y) <= player.radius + obs.radius) {
+      if (
+        damageCooldown <= 0 &&
+        Math.hypot(player.x - obs.x, player.y - obs.y) <= player.radius + obs.radius
+      ) {
         damageCooldown = 1.0;
-        deductPoints(50);
+        applyIntegrityDamage(INTEGRITY_HIT_STEP, 50, `CORRUPTED DRONE HIT! -${INTEGRITY_HIT_STEP}% INTEGRITY`);
+        if (gameState.screen !== "playing") return;
       }
     }
 
     for (const hz of hazardZones) {
       const cycle = Math.sin(elapsed * 2.2 + hz.phase);
-      if (cycle > 0.72 && damageCooldown <= 0 && Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.radius) {
+      if (
+        cycle > 0.72 &&
+        damageCooldown <= 0 &&
+        Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.radius
+      ) {
         damageCooldown = 1.0;
-        deductPoints(35);
+        applyIntegrityDamage(INTEGRITY_HIT_STEP, 35, `POWER SURGE HIT! -${INTEGRITY_HIT_STEP}% INTEGRITY`);
+        if (gameState.screen !== "playing") return;
       }
     }
   }
@@ -557,8 +1016,9 @@ function update(dt) {
       player.targetX = null;
       player.targetY = null;
       if (player.pendingNode) {
-        repairNode(player.pendingNode);
+        const nodeToOpen = player.pendingNode;
         player.pendingNode = null;
+        openStepPicker(nodeToOpen);
       }
     } else {
       player.x += (tdx / dist) * step;
@@ -566,6 +1026,8 @@ function update(dt) {
     }
   }
 
+  // Keep drone inside arena and slide cleanly around the central monitor casing
+  resolveCircleRectCollision(player, MONITOR_RECT);
   const minX = ARENA.x + player.radius + 6;
   const maxX = ARENA.x + ARENA.width - player.radius - 6;
   const minY = ARENA.y + player.radius + 6;
@@ -736,7 +1198,9 @@ function drawComponentIcon(icon, cx, cy, color) {
 function drawSystemComponents() {
   for (const comp of systemComponents) {
     const statusColor =
-      comp.status === "danger"
+      comp.status === "restored"
+        ? THEME.restored
+        : comp.status === "danger"
         ? THEME.danger
         : comp.status === "warn"
         ? THEME.warning
@@ -744,7 +1208,8 @@ function drawSystemComponents() {
 
     ctx.save();
 
-    ctx.fillStyle = "rgba(14, 165, 233, 0.45)";
+    ctx.fillStyle =
+      comp.status === "restored" ? "rgba(34, 197, 94, 0.5)" : "rgba(14, 165, 233, 0.45)";
     for (let i = 0; i < 4; i++) {
       const py = comp.y + 12 + i * 12;
       ctx.fillRect(comp.x - 5, py, 5, 4);
@@ -752,7 +1217,8 @@ function drawSystemComponents() {
     }
 
     ctx.fillStyle = "#081426";
-    ctx.strokeStyle = "rgba(14, 165, 233, 0.5)";
+    ctx.strokeStyle =
+      comp.status === "restored" ? "rgba(34, 197, 94, 0.65)" : "rgba(14, 165, 233, 0.5)";
     ctx.lineWidth = 1.5;
     ctx.fillRect(comp.x, comp.y, comp.w, comp.h);
     ctx.strokeRect(comp.x, comp.y, comp.w, comp.h);
@@ -842,24 +1308,71 @@ function drawRestoreStepIndicator() {
   ctx.restore();
 }
 
+function drawTargetBeacon() {
+  if (gameState.screen !== "playing" || gameState.activePickerNode) return;
+  const target = getNextTargetNode();
+  if (!target) return;
+
+  const dist = Math.hypot(target.x - player.x, target.y - player.y);
+  if (dist <= 52) return;
+
+  const angle = Math.atan2(target.y - player.y, target.x - player.x);
+  ctx.save();
+  ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 6]);
+  ctx.beginPath();
+  ctx.moveTo(
+    player.x + Math.cos(angle) * (player.radius + 6),
+    player.y + Math.sin(angle) * (player.radius + 6)
+  );
+  ctx.lineTo(
+    target.x - Math.cos(angle) * (target.radius + 10),
+    target.y - Math.sin(angle) * (target.radius + 10)
+  );
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Small directional arrowhead near the player drone
+  const ax = player.x + Math.cos(angle) * (player.radius + 16);
+  const ay = player.y + Math.sin(angle) * (player.radius + 16);
+  ctx.translate(ax, ay);
+  ctx.rotate(angle);
+  ctx.fillStyle = THEME.traceGlow;
+  ctx.beginPath();
+  ctx.moveTo(5, 0);
+  ctx.lineTo(-4, -3.5);
+  ctx.lineTo(-4, 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawInteractiveObjects() {
+  const nextTarget = getNextTargetNode();
+
   for (const obj of interactiveObjects) {
     const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
     const isNear = dist <= 44 && !obj.repaired;
-    const color = obj.repaired ? THEME.restored : THEME.warning;
+    const isTarget = nextTarget && nextTarget.id === obj.id;
+    const color = obj.repaired
+      ? THEME.restored
+      : isTarget
+      ? THEME.traceGlow
+      : THEME.warning;
 
     ctx.save();
 
     // Pulsing outer ring
     const pulse = 1 + Math.sin(elapsed * 5) * 0.15;
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = isTarget && !obj.repaired ? 2 : 1.5;
     ctx.globalAlpha = obj.repaired ? 0.5 : 0.85;
     ctx.beginPath();
     ctx.arc(obj.x, obj.y, obj.radius * pulse + 4, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Core diamond/orb
+    // Core orb
     ctx.globalAlpha = 1;
     ctx.shadowColor = color;
     ctx.shadowBlur = 12;
@@ -871,32 +1384,39 @@ function drawInteractiveObjects() {
     ctx.fill();
     ctx.stroke();
 
-    // Level 2 sequence target indicator
-    if (gameState.level >= 2 && !obj.repaired) {
-      const expected = interactiveObjects[gameState.restoredCount];
-      if (expected && expected.id === obj.id) {
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = THEME.traceGlow;
-        ctx.font = `bold 9px ${THEME.font}`;
-        ctx.textAlign = "center";
-        ctx.fillText(`NEXT: ${obj.label}`, obj.x, obj.y + 24);
-      }
+    // Step order number inside unrepaired orb
+    if (!obj.repaired) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = color;
+      ctx.font = `bold 10px ${THEME.font}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(obj.order), obj.x, obj.y + 0.5);
+    }
+
+    // Target indicator label below next node
+    if (isTarget && !obj.repaired) {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = THEME.traceGlow;
+      ctx.font = `bold 9px ${THEME.font}`;
+      ctx.textAlign = "center";
+      ctx.fillText(`NEXT: ${obj.label}`, obj.x, obj.y + 24);
     }
 
     // Interaction prompt when player is nearby
-    if (isNear && gameState.screen === "playing") {
+    if (isNear && gameState.screen === "playing" && !gameState.activePickerNode) {
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "rgba(5, 11, 20, 0.9)";
+      ctx.fillStyle = "rgba(5, 11, 20, 0.92)";
       ctx.strokeStyle = THEME.traceGlow;
       ctx.lineWidth = 1;
-      ctx.fillRect(obj.x - 42, obj.y - 34, 84, 16);
-      ctx.strokeRect(obj.x - 42, obj.y - 34, 84, 16);
+      ctx.fillRect(obj.x - 50, obj.y - 36, 100, 17);
+      ctx.strokeRect(obj.x - 50, obj.y - 36, 100, 17);
 
       ctx.fillStyle = THEME.traceGlow;
       ctx.font = `bold 9px ${THEME.font}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("[SPACE] PATCH", obj.x, obj.y - 26);
+      ctx.fillText("[SPACE] DIAGNOSE", obj.x, obj.y - 27.5);
     }
 
     ctx.restore();
@@ -904,49 +1424,6 @@ function drawInteractiveObjects() {
 }
 
 function drawPlayerDrone() {
-  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
-  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
-
-  if (gameState.screen !== "playing") return;
-
-  if (gameState.restoredCount < interactiveObjects.length) {
-    gameState.timeRemaining = Math.max(0, gameState.timeRemaining - dt);
-    if (gameState.timeRemaining <= 0) {
-      gameState.screen = "lost";
-      playTone(160, 0.35, "sawtooth", 0.12);
-      gameOverScoreEl.textContent = String(gameState.score).padStart(4, "0");
-      gameOverModalEl.classList.remove("hidden");
-    }
-    updateHUD();
-  }
-
-  if (damageCooldown > 0) {
-    damageCooldown = Math.max(0, damageCooldown - dt);
-  }
-
-  // Level 2 moving obstacles & hazard collisions
-  if (gameState.level >= 2) {
-    for (const obs of movingObstacles) {
-      obs.x += obs.vx * dt;
-      if (obs.x <= obs.minX || obs.x >= obs.maxX) {
-        obs.vx *= -1;
-        obs.x = Math.max(obs.minX, Math.min(obs.maxX, obs.x));
-      }
-      if (damageCooldown <= 0 && Math.hypot(player.x - obs.x, player.y - obs.y) <= player.radius + obs.radius) {
-        damageCooldown = 1.0;
-        deductPoints(50);
-      }
-    }
-
-    for (const hz of hazardZones) {
-      const cycle = Math.sin(elapsed * 2.2 + hz.phase);
-      if (cycle > 0.72 && damageCooldown <= 0 && Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.radius) {
-        damageCooldown = 1.0;
-        deductPoints(35);
-      }
-    }
-  }
-
   ctx.save();
   ctx.translate(player.x, player.y);
 
@@ -1059,7 +1536,7 @@ function drawDamagedMonitor() {
 
     ctx.fillStyle = THEME.textAccent;
     ctx.font = `10px ${THEME.font}`;
-    ctx.fillText("RESTORE REQUIRED", cx, sy + sh / 2 + 12);
+    ctx.fillText(`${gameState.restoredCount}/${interactiveObjects.length} NODES ONLINE`, cx, sy + sh / 2 + 12);
   } else {
     ctx.fillStyle = THEME.restored;
     ctx.font = `bold 13px ${THEME.font}`;
@@ -1084,12 +1561,20 @@ function drawDamagedMonitor() {
 function drawTutorialHint() {
   if (gameState.screen !== "playing" || gameState.level !== 1) return;
 
-  const hints = [
-    "TUTORIAL (LVL 1): Move with WASD/Arrows or Click a node, then press SPACE to patch [CPU PATCH].",
-    "GREAT! Next, move to [GPU SYNC] on the right and press SPACE (or Click it).",
-    "ALMOST THERE! Patch [PWR CELL] at the bottom-left to complete Level 1.",
-  ];
-  const text = hints[Math.min(gameState.restoredCount, hints.length - 1)];
+  let text = "";
+  if (gameState.activePickerNode) {
+    text = "TUTORIAL: Read the diagnostic and press 1, 2, or 3 (or click) to select the correct restore step.";
+  } else {
+    const next = getNextTargetNode();
+    if (!next) return;
+    if (gameState.restoredCount === 0) {
+      text = `TUTORIAL (LVL 1): Move to [${next.label}] (${next.locationHint}) and press SPACE or Click to diagnose.`;
+    } else if (gameState.restoredCount === 1) {
+      text = `GREAT! Next, follow the beacon to [${next.label}] (${next.locationHint}) and diagnose it.`;
+    } else {
+      text = `ALMOST THERE! Diagnose [${next.label}] (${next.locationHint}) to complete Level 1.`;
+    }
+  }
 
   ctx.save();
   ctx.fillStyle = "rgba(4, 9, 18, 0.9)";
@@ -1111,7 +1596,7 @@ function drawLevel2Hazards() {
 
   ctx.save();
 
-  // Pulsing hazard zones (SAFE -> WARNING -> ACTIVE)
+  // Pulsing hazard zones with warning countdown arc (SAFE -> WARNING -> ACTIVE)
   for (const hz of hazardZones) {
     const cycle = Math.sin(elapsed * 2.2 + hz.phase);
     const isActive = cycle > 0.72;
@@ -1126,6 +1611,22 @@ function drawLevel2Hazards() {
       ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      // Countdown ring during warning phase (fills clockwise as surge approaches)
+      if (isWarning) {
+        const ratio = Math.max(0, Math.min(1, (cycle - 0.2) / 0.52));
+        ctx.strokeStyle = THEME.danger;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = THEME.danger;
+        ctx.font = `bold 8px ${THEME.font}`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("SURGE!", hz.x, hz.y - hz.radius - 8);
+      }
     }
   }
 
@@ -1147,13 +1648,16 @@ function drawLevel2Hazards() {
   }
 
   // Changing system error warning banner
+  const next = getNextTargetNode();
   const errFlash = Math.sin(elapsed * 5) > 0;
   ctx.shadowBlur = 0;
   ctx.fillStyle = errFlash ? THEME.danger : THEME.warning;
   ctx.font = `bold 11px ${THEME.font}`;
   ctx.textAlign = "center";
   ctx.fillText(
-    errFlash ? "SYS.ERR // CORRUPTED DRONES ACTIVE" : "WARNING // AVOID SURGE ZONES",
+    errFlash
+      ? `SYS.ERR // ORDER: ${getOrderString()}${next ? ` (NEXT: ${next.label})` : ""}`
+      : "WARNING // AVOID DRONES & RED SURGE ZONES",
     GAME_WIDTH / 2,
     ARENA.y + ARENA.height - 22
   );
@@ -1161,30 +1665,54 @@ function drawLevel2Hazards() {
   ctx.restore();
 }
 
-function drawEndOverlay() {
-  if (gameState.screen !== "lost" && gameState.screen !== "restored") return;
+function drawStatusToast() {
+  if (statusToast.timer <= 0 || !statusToast.text) return;
 
-  const isLost = gameState.screen === "lost";
-  const accent = isLost ? THEME.danger : THEME.restored;
-  const title = isLost ? "SYSTEM FAILURE" : "SYSTEM RESTORED";
-  const subtitle = isLost ? "TIME EXPIRED // CORE LOST" : `FINAL SCORE: ${gameState.score}`;
-
+  const alpha = Math.min(1, statusToast.timer / 0.4);
   ctx.save();
-  ctx.fillStyle = "rgba(4, 7, 13, 0.78)";
-  ctx.fillRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
+  ctx.globalAlpha = alpha;
+  ctx.font = `bold 11px ${THEME.font}`;
+  const textW = ctx.measureText(statusToast.text).width;
+  const boxW = Math.min(ARENA.width - 40, textW + 28);
+  const boxX = GAME_WIDTH / 2 - boxW / 2;
+  const boxY = 108;
 
-  ctx.shadowColor = accent;
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = accent;
-  ctx.font = `bold 32px ${THEME.font}`;
+  ctx.fillStyle = "rgba(4, 9, 18, 0.92)";
+  ctx.strokeStyle = statusToast.color;
+  ctx.lineWidth = 1.5;
+  ctx.fillRect(boxX, boxY, boxW, 24);
+  ctx.strokeRect(boxX, boxY, boxW, 24);
+
+  ctx.fillStyle = statusToast.color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(title, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 14);
+  ctx.fillText(statusToast.text, GAME_WIDTH / 2, boxY + 12);
+  ctx.restore();
+}
+
+function drawParticlesAndPopups() {
+  ctx.save();
+  for (const p of particles) {
+    const alpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = p.color;
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   ctx.shadowBlur = 0;
-  ctx.fillStyle = THEME.textPrimary;
-  ctx.font = `14px ${THEME.font}`;
-  ctx.fillText(subtitle, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 20);
+  ctx.font = `bold 12px ${THEME.font}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const ft of floatingTexts) {
+    const alpha = Math.max(0, Math.min(1, ft.life / ft.maxLife));
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
   ctx.restore();
 }
 
@@ -1192,20 +1720,31 @@ function render() {
   ctx.fillStyle = THEME.bg;
   ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
+  ctx.save();
+  if (shakeTimer > 0 && shakeIntensity > 0) {
+    const mag = shakeIntensity * (shakeTimer / 0.25);
+    const ox = (Math.random() * 2 - 1) * mag;
+    const oy = (Math.random() * 2 - 1) * mag;
+    ctx.translate(ox, oy);
+  }
+
   drawArenaBoundary();
   drawCircuitTraces();
   drawSystemComponents();
   drawRestoreStepIndicator();
   drawDamagedMonitor();
+  drawTargetBeacon();
   drawInteractiveObjects();
   drawLevel2Hazards();
   drawPlayerDrone();
+  drawParticlesAndPopups();
   drawTutorialHint();
-  drawEndOverlay();
+  drawStatusToast();
+  ctx.restore();
 }
 
 function gameLoop(timestamp) {
-  const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+  const dt = Math.max(0, Math.min((timestamp - lastTimestamp) / 1000, 0.1));
   lastTimestamp = timestamp;
 
   update(dt);
@@ -1213,6 +1752,10 @@ function gameLoop(timestamp) {
 
   requestAnimationFrame(gameLoop);
 }
+
+// Initialize HUD and sound controls on load
+syncSoundUI();
+updateHUD();
 
 requestAnimationFrame((timestamp) => {
   lastTimestamp = timestamp;
