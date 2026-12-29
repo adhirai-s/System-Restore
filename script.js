@@ -16,6 +16,78 @@ const THEME = {
   font: "JetBrains Mono, Consolas, monospace",
 };
 
+const gameState = {
+  screen: "menu", // "menu" | "playing"
+  soundEnabled: true,
+};
+
+// DOM Elements
+const mainMenuEl = document.getElementById("main-menu");
+const instructionsModalEl = document.getElementById("instructions-modal");
+const btnStart = document.getElementById("btn-start");
+const btnInstructions = document.getElementById("btn-instructions");
+const btnCloseInstructions = document.getElementById("btn-close-instructions");
+const btnSound = document.getElementById("btn-sound");
+const hudStatusEl = document.getElementById("hud-status");
+
+// Lightweight Web Audio synth for cyber UI feedback
+let audioCtx = null;
+function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
+  if (!gameState.soundEnabled) return;
+  if (!audioCtx) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return;
+    audioCtx = new AudioContextClass();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+// Menu Interactions
+btnStart.addEventListener("click", () => {
+  playTone(660, 0.12, "triangle", 0.1);
+  gameState.screen = "playing";
+  mainMenuEl.classList.add("hidden");
+  instructionsModalEl.classList.add("hidden");
+  hudStatusEl.textContent = "ONLINE";
+});
+
+btnInstructions.addEventListener("click", () => {
+  playTone(520, 0.08, "sine", 0.08);
+  mainMenuEl.classList.add("hidden");
+  instructionsModalEl.classList.remove("hidden");
+});
+
+btnCloseInstructions.addEventListener("click", () => {
+  playTone(440, 0.08, "sine", 0.08);
+  instructionsModalEl.classList.add("hidden");
+  mainMenuEl.classList.remove("hidden");
+});
+
+btnSound.addEventListener("click", () => {
+  gameState.soundEnabled = !gameState.soundEnabled;
+  btnSound.setAttribute("aria-pressed", String(gameState.soundEnabled));
+  btnSound.querySelector(".btn-text").textContent = gameState.soundEnabled
+    ? "SOUND: ON"
+    : "SOUND: OFF";
+  if (gameState.soundEnabled) {
+    playTone(580, 0.09, "sine", 0.08);
+  }
+});
+
 const input = {
   keys: new Set(),
 };
@@ -92,7 +164,6 @@ function drawCircuitTraces() {
   for (const trace of circuitTraces) {
     const pts = trace.points;
 
-    // Base trace
     ctx.save();
     ctx.strokeStyle = THEME.trace;
     ctx.lineWidth = 2;
@@ -103,7 +174,6 @@ function drawCircuitTraces() {
     }
     ctx.stroke();
 
-    // Terminal via node
     const end = pts[pts.length - 1];
     ctx.fillStyle = THEME.nodeFill;
     ctx.strokeStyle = THEME.traceGlow;
@@ -113,7 +183,6 @@ function drawCircuitTraces() {
     ctx.fill();
     ctx.stroke();
 
-    // Traveling neon data pulse
     const pulsePos = getPointOnPolyline(pts, elapsed * 0.25 + trace.pulseOffset);
     ctx.shadowColor = THEME.traceGlow;
     ctx.shadowBlur = 12;
@@ -132,7 +201,6 @@ function drawCentralCore() {
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Outer rotating segmented ring
   ctx.save();
   ctx.rotate(elapsed * 0.35);
   ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
@@ -143,7 +211,6 @@ function drawCentralCore() {
   ctx.stroke();
   ctx.restore();
 
-  // Inner counter-rotating ring
   ctx.save();
   ctx.rotate(-elapsed * 0.55);
   ctx.strokeStyle = "rgba(14, 165, 233, 0.5)";
@@ -154,19 +221,20 @@ function drawCentralCore() {
   ctx.stroke();
   ctx.restore();
 
-  // Title & status readout
-  ctx.shadowColor = THEME.traceGlow;
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = THEME.textPrimary;
-  ctx.font = `bold 34px ${THEME.font}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("SYSTEM RESTORE", 0, -10);
+  if (gameState.screen === "playing") {
+    ctx.shadowColor = THEME.traceGlow;
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = THEME.textPrimary;
+    ctx.font = `bold 28px ${THEME.font}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SYSTEM ACTIVE", 0, -8);
 
-  ctx.shadowBlur = 8;
-  ctx.fillStyle = THEME.textAccent;
-  ctx.font = `13px ${THEME.font}`;
-  ctx.fillText("CORE RECOVERY INTERFACE // READY", 0, 24);
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = THEME.textAccent;
+    ctx.font = `13px ${THEME.font}`;
+    ctx.fillText("AWAITING NODE RECOVERY...", 0, 22);
+  }
 
   ctx.restore();
 }

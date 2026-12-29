@@ -28,7 +28,7 @@
         </div>
         <div class="metric-chip">
           <span class="metric-label">STATUS</span>
-          <span class="metric-value status-online" id="hud-status">ONLINE</span>
+          <span class="metric-value status-online" id="hud-status">STANDBY</span>
         </div>
       </div>
     </header>
@@ -42,6 +42,54 @@
 
         <canvas id="game-canvas" width="960" height="540"></canvas>
         <div class="scanlines" aria-hidden="true"></div>
+
+        <!-- Main Menu Overlay -->
+        <section id="main-menu" class="menu-overlay" aria-label="Main Menu">
+          <div class="menu-card">
+            <div class="menu-badge">CORE RECOVERY PROTOCOL</div>
+            <h1 class="menu-title">SYSTEM RESTORE</h1>
+            <p class="menu-description">
+              Navigate the corrupted cyber-grid, repair damaged circuit nodes, and restore system integrity before critical failure.
+            </p>
+
+            <div class="menu-actions">
+              <button id="btn-start" class="cyber-btn cyber-btn-primary" type="button">
+                <span class="btn-glow"></span>
+                <span class="btn-text">START GAME</span>
+              </button>
+
+              <button id="btn-instructions" class="cyber-btn" type="button">
+                <span class="btn-glow"></span>
+                <span class="btn-text">INSTRUCTIONS</span>
+              </button>
+
+              <button id="btn-sound" class="cyber-btn" type="button" aria-pressed="true">
+                <span class="btn-glow"></span>
+                <span class="btn-text">SOUND: ON</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Instructions Modal -->
+        <section id="instructions-modal" class="menu-overlay hidden" aria-label="Instructions">
+          <div class="menu-card instructions-card">
+            <div class="menu-badge">OPERATOR MANUAL</div>
+            <h2 class="modal-title">INSTRUCTIONS</h2>
+
+            <ul class="instructions-list">
+              <li><kbd>WASD</kbd> / <kbd>ARROWS</kbd> — Navigate the cyber-grid</li>
+              <li><kbd>SPACE</kbd> — Emit restore pulse at damaged nodes</li>
+              <li>Avoid corrupted sectors to preserve Core Integrity</li>
+              <li>Repair all system nodes to complete recovery</li>
+            </ul>
+
+            <button id="btn-close-instructions" class="cyber-btn cyber-btn-primary" type="button">
+              <span class="btn-glow"></span>
+              <span class="btn-text">BACK TO MENU</span>
+            </button>
+          </div>
+        </section>
       </div>
     </main>
 
