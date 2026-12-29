@@ -28,10 +28,11 @@ const THEME = {
 };
 
 const gameState = {
-  screen: "menu", // "menu" | "playing"
+  screen: "menu", // "menu" | "playing" | "restored"
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
+  displayProgress: 0, // Smoothly animated 0..100
   score: 0,
   timerSeconds: 0,
 };
@@ -178,12 +179,17 @@ function repairNode(obj) {
   if (gameState.restoredCount >= interactiveObjects.length) {
     gameState.restoreStep = 3;
     gameState.score += 500;
+    gameState.screen = "restored";
+    playTone(1040, 0.25, "triangle", 0.12);
   }
 
   updateHUD();
 }
 
 function interactWithMonitor() {
+  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
+  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
+
   if (gameState.screen !== "playing") return;
   player.pulseTimer = 0.35;
   if (gameState.restoredCount >= interactiveObjects.length) {
@@ -201,6 +207,9 @@ const interactiveObjects = [
 ];
 
 function triggerRestorePulse() {
+  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
+  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
+
   if (gameState.screen !== "playing") return;
   player.pulseTimer = 0.35;
   playTone(720, 0.1, "triangle", 0.07);
@@ -241,6 +250,9 @@ canvas.addEventListener("mousemove", (event) => {
 });
 
 canvas.addEventListener("click", (event) => {
+  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
+  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
+
   if (gameState.screen !== "playing") return;
   const pos = getCanvasCoords(event);
 
@@ -310,6 +322,9 @@ function update(dt) {
   if (player.pulseTimer > 0) {
     player.pulseTimer = Math.max(0, player.pulseTimer - dt);
   }
+
+  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
+  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
 
   if (gameState.screen !== "playing") return;
 
@@ -576,8 +591,8 @@ function drawRestoreStepIndicator() {
   for (let i = 0; i < steps.length; i++) {
     const stepNum = i + 1;
     const x = startX + i * 110;
-    const isDone = gameState.restoreStep > stepNum;
-    const isActive = gameState.restoreStep === stepNum;
+    const isDone = gameState.restoreStep > stepNum || gameState.screen === "restored";
+    const isActive = gameState.restoreStep === stepNum && gameState.screen !== "restored";
 
     const color = isDone
       ? THEME.restored
@@ -597,6 +612,34 @@ function drawRestoreStepIndicator() {
     ctx.textBaseline = "middle";
     ctx.fillText(steps[i], x + 46, y - 1);
   }
+
+  // Animated in-canvas recovery progress bar
+  const barW = 312;
+  const barH = 10;
+  const barX = GAME_WIDTH / 2 - barW / 2;
+  const barY = 74;
+  const pct = Math.round(gameState.displayProgress);
+  const fillW = (barW * Math.max(0, Math.min(100, gameState.displayProgress))) / 100;
+  const barColor = pct >= 100 ? THEME.restored : THEME.traceGlow;
+
+  ctx.fillStyle = "rgba(4, 9, 18, 0.9)";
+  ctx.strokeStyle = "rgba(14, 165, 233, 0.45)";
+  ctx.lineWidth = 1;
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  if (fillW > 0) {
+    ctx.shadowColor = barColor;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = barColor;
+    ctx.fillRect(barX + 1, barY + 1, Math.max(0, fillW - 2), barH - 2);
+  }
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = THEME.textPrimary;
+  ctx.font = `bold 10px ${THEME.font}`;
+  ctx.textAlign = "center";
+  ctx.fillText(`RECOVERY PROGRESS: ${pct}%`, GAME_WIDTH / 2, barY + 22);
   ctx.restore();
 }
 
@@ -650,6 +693,9 @@ function drawInteractiveObjects() {
 }
 
 function drawPlayerDrone() {
+  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
+  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
+
   if (gameState.screen !== "playing") return;
 
   if (gameState.restoredCount < interactiveObjects.length) {
