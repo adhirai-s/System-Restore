@@ -7,9 +7,50 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main id="game-container">
-    <canvas id="game-canvas" width="960" height="540"></canvas>
-  </main>
+  <div class="cyber-backdrop" aria-hidden="true"></div>
+
+  <div id="app-shell">
+    <header class="hud-bar">
+      <div class="hud-brand">
+        <span class="status-led"></span>
+        <span class="brand-title">SYSTEM RESTORE</span>
+        <span class="brand-tag">OS://CORE_RECOVERY</span>
+      </div>
+
+      <div class="hud-metrics">
+        <div class="metric-chip">
+          <span class="metric-label">INTEGRITY</span>
+          <span class="metric-value" id="hud-integrity">100%</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">NODES</span>
+          <span class="metric-value" id="hud-nodes">00 / 08</span>
+        </div>
+        <div class="metric-chip">
+          <span class="metric-label">STATUS</span>
+          <span class="metric-value status-online" id="hud-status">ONLINE</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="game-container">
+      <div class="viewport-frame">
+        <span class="corner corner-tl" aria-hidden="true"></span>
+        <span class="corner corner-tr" aria-hidden="true"></span>
+        <span class="corner corner-bl" aria-hidden="true"></span>
+        <span class="corner corner-br" aria-hidden="true"></span>
+
+        <canvas id="game-canvas" width="960" height="540"></canvas>
+        <div class="scanlines" aria-hidden="true"></div>
+      </div>
+    </main>
+
+    <footer class="telemetry-bar">
+      <span>INPUT: <kbd>WASD</kbd> / <kbd>ARROWS</kbd> MOVE &nbsp;|&nbsp; <kbd>SPACE</kbd> PULSE</span>
+      <span>SYS.BUILD // v0.1.0-CYBER</span>
+    </footer>
+  </div>
+
   <script src="script.js"></script>
 </body>
 </html>
