@@ -186,16 +186,19 @@ function repairNode(obj) {
   updateHUD();
 }
 
-function interactWithMonitor() {
-  const targetProgress = (gameState.restoredCount / interactiveObjects.length) * 100;
-  gameState.displayProgress += (targetProgress - gameState.displayProgress) * Math.min(1, dt * 6);
+function deductPoints(amount = 25) {
+  gameState.score = Math.max(0, gameState.score - amount);
+  playTone(220, 0.12, "sawtooth", 0.06);
+  updateHUD();
+}
 
+function interactWithMonitor() {
   if (gameState.screen !== "playing") return;
   player.pulseTimer = 0.35;
   if (gameState.restoredCount >= interactiveObjects.length) {
     playTone(1040, 0.2, "triangle", 0.12);
   } else {
-    playTone(480, 0.12, "sine", 0.08);
+    deductPoints(25);
   }
 }
 
@@ -226,7 +229,10 @@ function triggerRestorePulse() {
 
   if (isPointInMonitor(player.x, player.y) || Math.hypot(player.x - GAME_WIDTH / 2, player.y - GAME_HEIGHT / 2) <= 125) {
     interactWithMonitor();
+    return;
   }
+
+  deductPoints(25);
 }
 
 canvas.addEventListener("mousemove", (event) => {
@@ -257,7 +263,11 @@ canvas.addEventListener("click", (event) => {
   const pos = getCanvasCoords(event);
 
   for (const obj of interactiveObjects) {
-    if (!obj.repaired && Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 10) {
+    if (Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 10) {
+      if (obj.repaired) {
+        deductPoints(25);
+        return;
+      }
       if (Math.hypot(player.x - obj.x, player.y - obj.y) <= 44) {
         repairNode(obj);
       } else {
