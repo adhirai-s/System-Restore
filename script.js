@@ -226,6 +226,20 @@ function repairNode(obj) {
 
 function deductPoints(amount = 25) {
 
+// Level 2 moving obstacles & pulsing hazard zones
+const movingObstacles = [
+  { x: 320, y: 165, vx: 130, vy: 0, minX: 250, maxX: 710, radius: 13 },
+  { x: 640, y: 375, vx: -130, vy: 0, minX: 250, maxX: 710, radius: 13 },
+];
+
+const hazardZones = [
+  { x: 205, y: 110, radius: 34, phase: 0 },
+  { x: 755, y: 270, radius: 34, phase: Math.PI * 0.66 },
+  { x: 205, y: 430, radius: 34, phase: Math.PI * 1.33 },
+];
+
+let damageCooldown = 0;
+
 function startLevel(levelNum) {
   gameState.level = levelNum;
   gameState.screen = "playing";
@@ -233,6 +247,7 @@ function startLevel(levelNum) {
   gameState.restoredCount = 0;
   gameState.displayProgress = 0;
   gameState.timeRemaining = levelNum === 1 ? 90 : 60;
+  damageCooldown = 0;
 
   player.x = 240;
   player.y = 270;
@@ -408,6 +423,33 @@ function update(dt) {
       playTone(160, 0.35, "sawtooth", 0.12);
     }
     updateHUD();
+  }
+
+  if (damageCooldown > 0) {
+    damageCooldown = Math.max(0, damageCooldown - dt);
+  }
+
+  // Level 2 moving obstacles & hazard collisions
+  if (gameState.level >= 2) {
+    for (const obs of movingObstacles) {
+      obs.x += obs.vx * dt;
+      if (obs.x <= obs.minX || obs.x >= obs.maxX) {
+        obs.vx *= -1;
+        obs.x = Math.max(obs.minX, Math.min(obs.maxX, obs.x));
+      }
+      if (damageCooldown <= 0 && Math.hypot(player.x - obs.x, player.y - obs.y) <= player.radius + obs.radius) {
+        damageCooldown = 1.0;
+        deductPoints(50);
+      }
+    }
+
+    for (const hz of hazardZones) {
+      const cycle = Math.sin(elapsed * 2.2 + hz.phase);
+      if (cycle > 0.72 && damageCooldown <= 0 && Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.radius) {
+        damageCooldown = 1.0;
+        deductPoints(35);
+      }
+    }
   }
 
   let dx = 0;
@@ -784,6 +826,33 @@ function drawPlayerDrone() {
     updateHUD();
   }
 
+  if (damageCooldown > 0) {
+    damageCooldown = Math.max(0, damageCooldown - dt);
+  }
+
+  // Level 2 moving obstacles & hazard collisions
+  if (gameState.level >= 2) {
+    for (const obs of movingObstacles) {
+      obs.x += obs.vx * dt;
+      if (obs.x <= obs.minX || obs.x >= obs.maxX) {
+        obs.vx *= -1;
+        obs.x = Math.max(obs.minX, Math.min(obs.maxX, obs.x));
+      }
+      if (damageCooldown <= 0 && Math.hypot(player.x - obs.x, player.y - obs.y) <= player.radius + obs.radius) {
+        damageCooldown = 1.0;
+        deductPoints(50);
+      }
+    }
+
+    for (const hz of hazardZones) {
+      const cycle = Math.sin(elapsed * 2.2 + hz.phase);
+      if (cycle > 0.72 && damageCooldown <= 0 && Math.hypot(player.x - hz.x, player.y - hz.y) <= hz.radius) {
+        damageCooldown = 1.0;
+        deductPoints(35);
+      }
+    }
+  }
+
   ctx.save();
   ctx.translate(player.x, player.y);
 
@@ -941,6 +1010,61 @@ function drawTutorialHint() {
   ctx.restore();
 }
 
+function drawLevel2Hazards() {
+  if (gameState.level < 2) return;
+
+  ctx.save();
+
+  // Pulsing hazard zones (SAFE -> WARNING -> ACTIVE)
+  for (const hz of hazardZones) {
+    const cycle = Math.sin(elapsed * 2.2 + hz.phase);
+    const isActive = cycle > 0.72;
+    const isWarning = cycle > 0.2 && !isActive;
+
+    if (isActive || isWarning) {
+      const color = isActive ? THEME.danger : THEME.warning;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = isActive ? "rgba(255, 59, 92, 0.18)" : "rgba(245, 158, 11, 0.1)";
+      ctx.lineWidth = isActive ? 2 : 1.5;
+      ctx.beginPath();
+      ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Moving corrupted data drones
+  for (const obs of movingObstacles) {
+    ctx.shadowColor = THEME.danger;
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#1a0912";
+    ctx.strokeStyle = THEME.danger;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(obs.x, obs.y - obs.radius);
+    ctx.lineTo(obs.x + obs.radius, obs.y);
+    ctx.lineTo(obs.x, obs.y + obs.radius);
+    ctx.lineTo(obs.x - obs.radius, obs.y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Changing system error warning banner
+  const errFlash = Math.sin(elapsed * 5) > 0;
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = errFlash ? THEME.danger : THEME.warning;
+  ctx.font = `bold 11px ${THEME.font}`;
+  ctx.textAlign = "center";
+  ctx.fillText(
+    errFlash ? "SYS.ERR // CORRUPTED DRONES ACTIVE" : "WARNING // AVOID SURGE ZONES",
+    GAME_WIDTH / 2,
+    ARENA.y + ARENA.height - 22
+  );
+
+  ctx.restore();
+}
+
 function drawEndOverlay() {
   if (gameState.screen !== "lost" && gameState.screen !== "restored") return;
 
@@ -978,6 +1102,7 @@ function render() {
   drawRestoreStepIndicator();
   drawDamagedMonitor();
   drawInteractiveObjects();
+  drawLevel2Hazards();
   drawPlayerDrone();
   drawTutorialHint();
   drawEndOverlay();
