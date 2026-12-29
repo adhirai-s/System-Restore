@@ -529,9 +529,10 @@ function drawArenaBoundary() {
   ctx.stroke();
   ctx.restore();
 
+  // Glowing arena border (flashes red on hazard hit)
   ctx.save();
-  ctx.strokeStyle = "rgba(0, 229, 255, 0.35)";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = damageCooldown > 0 ? THEME.danger : "rgba(0, 229, 255, 0.35)";
+  ctx.lineWidth = damageCooldown > 0 ? 3 : 2;
   ctx.strokeRect(ARENA.x, ARENA.y, ARENA.width, ARENA.height);
 
   const b = 16;
@@ -890,11 +891,13 @@ function drawPlayerDrone() {
     ctx.globalAlpha = 1;
   }
 
-  // Drone outer ring
-  ctx.shadowColor = THEME.traceGlow;
+  // Drone outer ring (flashes red when damaged by hazard)
+  const isDamaged = damageCooldown > 0;
+  const droneColor = isDamaged && Math.sin(elapsed * 30) > 0 ? THEME.danger : THEME.traceGlow;
+  ctx.shadowColor = droneColor;
   ctx.shadowBlur = 14;
   ctx.fillStyle = "#0a192f";
-  ctx.strokeStyle = THEME.traceGlow;
+  ctx.strokeStyle = droneColor;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
@@ -902,7 +905,7 @@ function drawPlayerDrone() {
   ctx.stroke();
 
   // Drone inner core
-  ctx.fillStyle = THEME.traceGlow;
+  ctx.fillStyle = droneColor;
   ctx.beginPath();
   ctx.arc(0, 0, 5, 0, Math.PI * 2);
   ctx.fill();
