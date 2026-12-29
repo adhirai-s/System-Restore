@@ -32,6 +32,7 @@ const INITIAL_TIME = 90;
 const gameState = {
   screen: "menu", // "menu" | "playing" | "restored" | "lost"
   level: 1,
+  level2Unlocked: false,
   soundEnabled: true,
   restoreStep: 1, // 1: SCAN, 2: PATCH, 3: REBOOT
   restoredCount: 0,
@@ -43,6 +44,12 @@ const gameState = {
 // DOM Elements
 const mainMenuEl = document.getElementById("main-menu");
 const instructionsModalEl = document.getElementById("instructions-modal");
+const levelCompleteModalEl = document.getElementById("level-complete-modal");
+const completeTitleEl = document.getElementById("complete-title");
+const completeSubtitleEl = document.getElementById("complete-subtitle");
+const completeScoreEl = document.getElementById("complete-score");
+const completeRecoveryEl = document.getElementById("complete-recovery");
+const btnContinue = document.getElementById("btn-continue");
 const btnStart = document.getElementById("btn-start");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
@@ -135,6 +142,13 @@ btnCloseInstructions.addEventListener("click", () => {
   mainMenuEl.classList.remove("hidden");
 });
 
+btnContinue.addEventListener("click", () => {
+  if (!gameState.level2Unlocked) return;
+  playTone(660, 0.12, "triangle", 0.1);
+  levelCompleteModalEl.classList.add("hidden");
+  startLevel(gameState.level + 1);
+});
+
 btnSound.addEventListener("click", () => {
   gameState.soundEnabled = !gameState.soundEnabled;
   btnSound.setAttribute("aria-pressed", String(gameState.soundEnabled));
@@ -190,7 +204,21 @@ function repairNode(obj) {
     gameState.restoreStep = 3;
     gameState.score += 500;
     gameState.screen = "restored";
+    if (gameState.level === 1) {
+      gameState.level2Unlocked = true;
+    }
     playTone(1040, 0.25, "triangle", 0.12);
+
+    completeTitleEl.textContent = `LEVEL ${gameState.level} COMPLETED`;
+    completeSubtitleEl.textContent =
+      gameState.level === 1
+        ? "System core stabilized. Level 2 is now unlocked."
+        : "All system sectors restored!";
+    completeScoreEl.textContent = String(gameState.score).padStart(4, "0");
+    completeRecoveryEl.textContent = "100%";
+    btnContinue.querySelector(".btn-text").textContent =
+      gameState.level === 1 ? "CONTINUE TO LEVEL 2" : "REPLAY LEVEL 2";
+    levelCompleteModalEl.classList.remove("hidden");
   }
 
   updateHUD();
