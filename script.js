@@ -137,6 +137,7 @@ btnSound.addEventListener("click", () => {
 
 const input = {
   keys: new Set(),
+  mouse: { x: 0, y: 0, hoveredTarget: null },
 };
 
 // Player Repair Drone sprite state
@@ -146,7 +147,51 @@ const player = {
   radius: 14,
   speed: 220,
   pulseTimer: 0,
+  targetX: null,
+  targetY: null,
+  pendingNode: null,
 };
+
+function getCanvasCoords(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / rect.width) * GAME_WIDTH,
+    y: ((event.clientY - rect.top) / rect.height) * GAME_HEIGHT,
+  };
+}
+
+function isPointInMonitor(x, y) {
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+  return x >= cx - 100 && x <= cx + 100 && y >= cy - 78 && y <= cy + 62;
+}
+
+function repairNode(obj) {
+  if (obj.repaired) return;
+  obj.repaired = true;
+  gameState.restoredCount += 1;
+  gameState.score += 250;
+  player.pulseTimer = 0.35;
+  playTone(920, 0.16, "sine", 0.1);
+
+  if (gameState.restoredCount === 1) gameState.restoreStep = 2;
+  if (gameState.restoredCount >= interactiveObjects.length) {
+    gameState.restoreStep = 3;
+    gameState.score += 500;
+  }
+
+  updateHUD();
+}
+
+function interactWithMonitor() {
+  if (gameState.screen !== "playing") return;
+  player.pulseTimer = 0.35;
+  if (gameState.restoredCount >= interactiveObjects.length) {
+    playTone(1040, 0.2, "triangle", 0.12);
+  } else {
+    playTone(480, 0.12, "sine", 0.08);
+  }
+}
 
 // Interactive repairable objects placed near system components
 const interactiveObjects = [
@@ -157,11 +202,6 @@ const interactiveObjects = [
 
 function triggerRestorePulse() {
   if (gameState.screen !== "playing") return;
-
-  if (gameState.restoredCount < interactiveObjects.length) {
-    gameState.timerSeconds += dt;
-    updateHUD();
-  }
   player.pulseTimer = 0.35;
   playTone(720, 0.1, "triangle", 0.07);
 
@@ -169,27 +209,68 @@ function triggerRestorePulse() {
     if (!obj.repaired) {
       const dist = Math.hypot(player.x - obj.x, player.y - obj.y);
       if (dist <= 44) {
-        obj.repaired = true;
-        gameState.restoredCount += 1;
-        gameState.score += 250;
-        playTone(920, 0.16, "sine", 0.1);
-
-        if (gameState.restoredCount === 1) gameState.restoreStep = 2;
-        if (gameState.restoredCount >= interactiveObjects.length) {
-          gameState.restoreStep = 3;
-          gameState.score += 500;
-        }
-
-        updateHUD();
-        break;
+        repairNode(obj);
+        return;
       }
     }
   }
+
+  if (isPointInMonitor(player.x, player.y) || Math.hypot(player.x - GAME_WIDTH / 2, player.y - GAME_HEIGHT / 2) <= 125) {
+    interactWithMonitor();
+  }
 }
+
+canvas.addEventListener("mousemove", (event) => {
+  const pos = getCanvasCoords(event);
+  input.mouse.x = pos.x;
+  input.mouse.y = pos.y;
+
+  let hovered = null;
+  for (const obj of interactiveObjects) {
+    if (!obj.repaired && Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 8) {
+      hovered = obj.id;
+      break;
+    }
+  }
+  if (!hovered && isPointInMonitor(pos.x, pos.y)) {
+    hovered = "MONITOR";
+  }
+
+  input.mouse.hoveredTarget = hovered;
+  canvas.style.cursor = hovered ? "pointer" : "crosshair";
+});
+
+canvas.addEventListener("click", (event) => {
+  if (gameState.screen !== "playing") return;
+  const pos = getCanvasCoords(event);
+
+  for (const obj of interactiveObjects) {
+    if (!obj.repaired && Math.hypot(pos.x - obj.x, pos.y - obj.y) <= obj.radius + 10) {
+      if (Math.hypot(player.x - obj.x, player.y - obj.y) <= 44) {
+        repairNode(obj);
+      } else {
+        player.targetX = obj.x;
+        player.targetY = obj.y;
+        player.pendingNode = obj;
+        playTone(600, 0.06, "sine", 0.05);
+      }
+      return;
+    }
+  }
+
+  if (isPointInMonitor(pos.x, pos.y)) {
+    interactWithMonitor();
+    return;
+  }
+
+  player.targetX = pos.x;
+  player.targetY = pos.y;
+  player.pendingNode = null;
+});
 
 window.addEventListener("keydown", (event) => {
   input.keys.add(event.code);
-  if (event.code === "Space" && !event.repeat) {
+  if ((event.code === "Space" || event.code === "Enter") && !event.repeat) {
     triggerRestorePulse();
   }
 });
@@ -245,17 +326,39 @@ function update(dt) {
   if (input.keys.has("KeyD") || input.keys.has("ArrowRight")) dx += 1;
 
   if (dx !== 0 || dy !== 0) {
+    player.targetX = null;
+    player.targetY = null;
+    player.pendingNode = null;
     const len = Math.hypot(dx, dy);
     player.x += (dx / len) * player.speed * dt;
     player.y += (dy / len) * player.speed * dt;
+  } else if (player.targetX !== null && player.targetY !== null) {
+    const tdx = player.targetX - player.x;
+    const tdy = player.targetY - player.y;
+    const dist = Math.hypot(tdx, tdy);
+    const step = player.speed * dt;
 
-    const minX = ARENA.x + player.radius + 6;
-    const maxX = ARENA.x + ARENA.width - player.radius - 6;
-    const minY = ARENA.y + player.radius + 6;
-    const maxY = ARENA.y + ARENA.height - player.radius - 6;
-    player.x = Math.max(minX, Math.min(maxX, player.x));
-    player.y = Math.max(minY, Math.min(maxY, player.y));
+    if (dist <= step) {
+      player.x = player.targetX;
+      player.y = player.targetY;
+      player.targetX = null;
+      player.targetY = null;
+      if (player.pendingNode) {
+        repairNode(player.pendingNode);
+        player.pendingNode = null;
+      }
+    } else {
+      player.x += (tdx / dist) * step;
+      player.y += (tdy / dist) * step;
+    }
   }
+
+  const minX = ARENA.x + player.radius + 6;
+  const maxX = ARENA.x + ARENA.width - player.radius - 6;
+  const minY = ARENA.y + player.radius + 6;
+  const maxY = ARENA.y + ARENA.height - player.radius - 6;
+  player.x = Math.max(minX, Math.min(maxX, player.x));
+  player.y = Math.max(minY, Math.min(maxY, player.y));
 }
 
 function drawArenaBoundary() {
