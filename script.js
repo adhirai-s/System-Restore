@@ -50,6 +50,9 @@ const completeSubtitleEl = document.getElementById("complete-subtitle");
 const completeScoreEl = document.getElementById("complete-score");
 const completeRecoveryEl = document.getElementById("complete-recovery");
 const btnContinue = document.getElementById("btn-continue");
+const gameOverModalEl = document.getElementById("game-over-modal");
+const gameOverScoreEl = document.getElementById("gameover-score");
+const btnRestart = document.getElementById("btn-restart");
 const btnStart = document.getElementById("btn-start");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
@@ -146,7 +149,19 @@ btnContinue.addEventListener("click", () => {
   if (!gameState.level2Unlocked) return;
   playTone(660, 0.12, "triangle", 0.1);
   levelCompleteModalEl.classList.add("hidden");
-  startLevel(gameState.level + 1);
+  if (gameState.level === 1) {
+    startLevel(2);
+  } else {
+    gameState.score = 0;
+    startLevel(1);
+  }
+});
+
+btnRestart.addEventListener("click", () => {
+  playTone(660, 0.12, "triangle", 0.1);
+  gameOverModalEl.classList.add("hidden");
+  gameState.score = 0;
+  startLevel(1);
 });
 
 btnSound.addEventListener("click", () => {
@@ -219,15 +234,16 @@ function repairNode(obj) {
     }
     playTone(1040, 0.25, "triangle", 0.12);
 
-    completeTitleEl.textContent = `LEVEL ${gameState.level} COMPLETED`;
+    completeTitleEl.textContent =
+      gameState.level === 1 ? "LEVEL 1 COMPLETED" : "SYSTEM RESTORED!";
     completeSubtitleEl.textContent =
       gameState.level === 1
         ? "System core stabilized. Level 2 is now unlocked."
-        : "All system sectors restored!";
+        : "Victory! All system sectors have been successfully restored.";
     completeScoreEl.textContent = String(gameState.score).padStart(4, "0");
     completeRecoveryEl.textContent = "100%";
     btnContinue.querySelector(".btn-text").textContent =
-      gameState.level === 1 ? "CONTINUE TO LEVEL 2" : "REPLAY LEVEL 2";
+      gameState.level === 1 ? "CONTINUE TO LEVEL 2" : "RESTART GAME";
     levelCompleteModalEl.classList.remove("hidden");
   }
 
@@ -431,6 +447,8 @@ function update(dt) {
     if (gameState.timeRemaining <= 0) {
       gameState.screen = "lost";
       playTone(160, 0.35, "sawtooth", 0.12);
+      gameOverScoreEl.textContent = String(gameState.score).padStart(4, "0");
+      gameOverModalEl.classList.remove("hidden");
     }
     updateHUD();
   }
@@ -845,6 +863,8 @@ function drawPlayerDrone() {
     if (gameState.timeRemaining <= 0) {
       gameState.screen = "lost";
       playTone(160, 0.35, "sawtooth", 0.12);
+      gameOverScoreEl.textContent = String(gameState.score).padStart(4, "0");
+      gameOverModalEl.classList.remove("hidden");
     }
     updateHUD();
   }

@@ -124,6 +124,33 @@
             </button>
           </div>
         </section>
+
+        <!-- Game Over Modal -->
+        <section id="game-over-modal" class="menu-overlay hidden" aria-label="Game Over">
+          <div class="menu-card">
+            <div class="menu-badge">CRITICAL FAILURE</div>
+            <h2 class="modal-title">GAME OVER</h2>
+            <p class="menu-description">
+              Timer expired before system restoration could be completed.
+            </p>
+
+            <div class="complete-stats">
+              <div class="stat-box">
+                <span class="stat-label">FINAL SCORE</span>
+                <span class="stat-value" id="gameover-score">0000</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">STATUS</span>
+                <span class="stat-value" style="color: #ff3b5c;">FAILED</span>
+              </div>
+            </div>
+
+            <button id="btn-restart" class="cyber-btn cyber-btn-primary" type="button">
+              <span class="btn-glow"></span>
+              <span class="btn-text">RESTART</span>
+            </button>
+          </div>
+        </section>
       </div>
     </main>
 
