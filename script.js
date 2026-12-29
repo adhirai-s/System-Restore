@@ -53,6 +53,7 @@ const btnContinue = document.getElementById("btn-continue");
 const gameOverModalEl = document.getElementById("game-over-modal");
 const gameOverScoreEl = document.getElementById("gameover-score");
 const btnRestart = document.getElementById("btn-restart");
+const btnHudMute = document.getElementById("btn-hud-mute");
 const btnStart = document.getElementById("btn-start");
 const btnInstructions = document.getElementById("btn-instructions");
 const btnCloseInstructions = document.getElementById("btn-close-instructions");
@@ -96,30 +97,77 @@ function updateHUD() {
   }
 }
 
-// Lightweight Web Audio synth for cyber UI & interaction feedback
+// Lightweight Web Audio synth for cyber UI, alerts, success & ambient music
 let audioCtx = null;
-function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
-  if (!gameState.soundEnabled) return;
+let bgmTimer = null;
+const bgmNotes = [110, 130.81, 146.83, 164.81, 196, 164.81, 146.83, 130.81];
+let bgmStep = 0;
+
+function ensureAudioContext() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
+    if (!AudioContextClass) return null;
     audioCtx = new AudioContextClass();
   }
   if (audioCtx.state === "suspended") {
     audioCtx.resume();
   }
+  return audioCtx;
+}
 
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
+function playTone(freq, duration = 0.08, type = "sine", volume = 0.08) {
+  if (!gameState.soundEnabled) return;
+  const ctxAudio = ensureAudioContext();
+  if (!ctxAudio) return;
+
+  const osc = ctxAudio.createOscillator();
+  const gain = ctxAudio.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.frequency.setValueAtTime(freq, ctxAudio.currentTime);
+  gain.gain.setValueAtTime(volume, ctxAudio.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, ctxAudio.currentTime + duration);
 
   osc.connect(gain);
-  gain.connect(audioCtx.destination);
+  gain.connect(ctxAudio.destination);
   osc.start();
-  osc.stop(audioCtx.currentTime + duration);
+  osc.stop(ctxAudio.currentTime + duration);
+}
+
+function playRestoreSuccessSound() {
+  playTone(523.25, 0.12, "triangle", 0.08);
+  setTimeout(() => playTone(659.25, 0.14, "triangle", 0.08), 70);
+  setTimeout(() => playTone(783.99, 0.2, "sine", 0.09), 140);
+}
+
+function playAlertSound() {
+  playTone(220, 0.1, "sawtooth", 0.06);
+  setTimeout(() => playTone(180, 0.14, "sawtooth", 0.06), 90);
+}
+
+function startBackgroundMusic() {
+  if (!gameState.soundEnabled || bgmTimer) return;
+  ensureAudioContext();
+  bgmTimer = setInterval(() => {
+    if (!gameState.soundEnabled || gameState.screen !== "playing") return;
+    const freq = bgmNotes[bgmStep % bgmNotes.length];
+    bgmStep += 1;
+    playTone(freq, 0.35, "sine", 0.025);
+  }, 420);
+}
+
+function stopBackgroundMusic() {
+  if (bgmTimer) {
+    clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+}
+
+function syncSoundUI() {
+  const label = gameState.soundEnabled ? "SOUND: ON" : "SOUND: OFF";
+  btnSound.setAttribute("aria-pressed", String(gameState.soundEnabled));
+  btnSound.querySelector(".btn-text").textContent = label;
+  btnHudMute.setAttribute("aria-pressed", String(gameState.soundEnabled));
+  btnHudMute.querySelector(".btn-text").textContent = label;
 }
 
 // Menu Interactions
@@ -164,16 +212,19 @@ btnRestart.addEventListener("click", () => {
   startLevel(1);
 });
 
-btnSound.addEventListener("click", () => {
+function toggleSound() {
   gameState.soundEnabled = !gameState.soundEnabled;
-  btnSound.setAttribute("aria-pressed", String(gameState.soundEnabled));
-  btnSound.querySelector(".btn-text").textContent = gameState.soundEnabled
-    ? "SOUND: ON"
-    : "SOUND: OFF";
+  syncSoundUI();
   if (gameState.soundEnabled) {
     playTone(580, 0.09, "sine", 0.08);
+    if (gameState.screen === "playing") startBackgroundMusic();
+  } else {
+    stopBackgroundMusic();
   }
-});
+}
+
+btnSound.addEventListener("click", toggleSound);
+btnHudMute.addEventListener("click", toggleSound);
 
 const input = {
   keys: new Set(),
